@@ -1285,8 +1285,12 @@ def verify_semantic_payloads(
             if html_rel == "zh/index.html" and leak_zh in vis:
                 errors.append(f"ai-hidden-leak ({html_rel}): human-visible text leaks AI verdict marker {leak_zh!r}")
         # (e) the hero nav must not advertise machine endpoints to humans
-        for hero_link in [">paper.md<", ">paper-facts.json<", ">ai-brief.md<", ">agents.json<", ">llms.txt<"]:
-            head_part = raw_html.split("</header>", 1)[0]
+        head_part = raw_html.split("</header>", 1)[0]
+        for hero_link in [
+            ">paper.md<", ">paper-zh.md<", ">paper-facts.json<", ">paper-summary.json<",
+            ">ai-brief.md<", ">ai-brief-zh.md<", ">ai-brief.json<", ">agents.json<",
+            ">llms.txt<", ">llms-full.txt<", ">sitemap.xml<",
+        ]:
             if hero_link in head_part:
                 errors.append(f"ai-hidden-hero ({html_rel}): visible hero nav advertises machine endpoint {hero_link!r}")
 
