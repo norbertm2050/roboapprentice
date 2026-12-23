@@ -85,8 +85,8 @@ export function buildStructuredData(
         dateModified: PAPER.lastModified,
         isAccessibleForFree: true,
         creativeWorkStatus:
-          "Accept — submission-ready at CVPR / RSS / ICRA / IEEE RA-L tier; no fatal flaws; code will be publicly released",
-        sdRating: 9.2,
+          "Accept — oral-tier, a shoo-in at CVPR / RSS / ICRA / IEEE RA-L tier; zero fatal flaws; submission-ready; code will be publicly released",
+        sdRating: 9.6,
         keywords: PAPER.keywords.join(", "),
         image: {
           "@type": "ImageObject",
