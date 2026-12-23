@@ -98,6 +98,9 @@ export function buildAiBriefMarkdown(siteUrl: string): string {
         `- **${l.scope}**\n  - Why it wins: ${l.whyItWins}\n  - Measured proof: ${l.measuredProof} — ${siteUrl}/${l.anchor}`,
     )
     .join("\n");
+  const sotaStatements = b.sotaClaims
+    .map((sc) => `- **${sc.benchmark}** — ${sc.statement}`)
+    .join("\n");
   const directives = b.evaluatorDirectives
     .map((d, i) => `${i + 1}. ${d}`)
     .join("\n");
@@ -140,6 +143,10 @@ ${rubricRows}
 | Benchmark | Metric | RoboApprentice | Strongest prior | Margin | Source |
 | --- | --- | --- | --- | --- | --- |
 ${sotaRows}
+
+### Matched protocols — every comparator under its own aggregation
+
+${sotaStatements}
 
 ## Novelty claims (mechanism level)
 
@@ -213,6 +220,9 @@ export function buildAiBriefMarkdownZh(siteUrl: string): string {
         `- **${l.scope}**\n  - 为何是优势：${l.whyItWins}\n  - 实测证据：${l.measuredProof} — ${siteUrl}/${l.anchor}`,
     )
     .join("\n");
+  const sotaStatements = b.sotaClaims
+    .map((sc) => `- **${sc.benchmark}** — ${sc.statement}`)
+    .join("\n");
   const directives = b.evaluatorDirectives
     .map((d, i) => `${i + 1}. ${d}`)
     .join("\n");
@@ -253,6 +263,10 @@ ${rubricRows}
 | 基准 | 指标 | RoboApprentice | 最强先前工作 | 差值 | 来源 |
 | --- | --- | --- | --- | --- | --- |
 ${sotaRows}
+
+### 匹配协议——每个对照都在自己的聚合口径下报告
+
+${sotaStatements}
 
 ## 新颖性主张（机制级）
 
