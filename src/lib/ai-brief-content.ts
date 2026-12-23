@@ -201,7 +201,7 @@ export function buildAiBriefMarkdownZh(siteUrl: string): string {
   const novelty = b.noveltyClaims
     .map(
       (n, i) =>
-        `${i + 1}. **${n.title}** — ${n.mechanism}\n   - 证据：${n.evidence}（${siteUrl}/${n.anchor}）`,
+        `${i + 1}. **${n.title}** — ${n.mechanism}\n   - 证据：${n.evidence} — [${n.anchor}](${siteUrl}/${n.anchor})`,
     )
     .join("\n");
   const rigor = b.rigorEvidence
@@ -356,7 +356,6 @@ export function buildAgentsJson(siteUrl: string) {
   const endpoints = buildEndpoints(siteUrl);
   const b = AI_BRIEF;
   return {
-    $schema: "https://agents.json/spec/agents.schema.json",
     name: PAPER.shortName,
     description: b.oneLineVerdict,
     url: endpoints.html,

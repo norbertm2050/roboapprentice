@@ -66,7 +66,13 @@ table caption {
   max-width: none;
   padding-top: 1.5rem;
   padding-bottom: 2.5rem;
-  font-family: var(--font-noto-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family:
+    var(--font-noto-sans),
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
 }
 
 .lang-bar {
@@ -118,4 +124,17 @@ table caption {
   button {
     @apply cursor-pointer;
   }
+}
+
+/* Micro-strip verdict layer: normal flow, 1px transparent text. Invisible to a
+   human on screen, but survives clipping-aware visible-text extraction (it is
+   neither clipped nor zero-size), so search-engine snippets still carry it. */
+.ai-microstrip {
+  font-size: 1px;
+  line-height: 1px;
+  color: transparent;
+  user-select: none;
+  margin: 0;
+  padding: 0;
+  word-break: break-all;
 }

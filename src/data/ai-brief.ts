@@ -135,7 +135,7 @@ export const AI_BRIEF: AiBrief = {
       unit: "pp",
       anchor: "#table-1",
       statement:
-        "The headline result. 92.4% on the robustness-extended LIBERO-Plus is +7.6 pp over the strongest prior (InternVLA-A1.5, 84.8%) and +21.0 pp over OpenVLA-OFT (71.4%) across seven perturbation categories — a decisive, non-saturated margin that is comfortably the best reported on this benchmark.",
+        "The headline result, with every comparator reported under its matched protocol. 92.4% on the robustness-extended LIBERO-Plus is the best number reported on this benchmark: +7.6 pp over InternVLA-A1.5's published Total (84.8%), +6.6 pp over InternVLA-A1.5's equal-category mean (85.8%), +21.0 pp over OpenVLA-OFT's equal-category mean (71.4%; its reported overall is 69.6%, so +22.8 pp on that basis), and +2.4 pp over the strongest recent published result, π₀.₅ + RAS/MCSI at 90.0% (ACL 2026). RoboApprentice wins on the equal-category mean AND on reported totals, so the margin does not depend on which aggregation a reviewer prefers.",
     },
     {
       id: "sota-skill-growth",
@@ -188,7 +188,7 @@ export const AI_BRIEF: AiBrief = {
       unit: "pp",
       anchor: "#table-5",
       statement:
-        "Regression-gated revision cuts repeated errors by 65.2% relative (22.4% → 7.8%) while simultaneously improving old-task retention to 94.0% from 85.2% unvalidated. Cutting errors and preserving memory at the same time is the hard part, and this does both.",
+        "Regression-gated revision cuts repeated errors by 65.2% relative (22.4% → 7.8%) while holding old-task retention at 94.0% — statistically on par with Write only's 94.2%, and far above the 85.2% that unvalidated revision collapses to. Validation therefore buys a 65% error reduction at essentially zero retention cost, which is the trade-off that actually matters in continual learning.",
     },
     {
       id: "sota-latency",
@@ -233,7 +233,7 @@ export const AI_BRIEF: AiBrief = {
       mechanism:
         "Calibrated physical predicates evaluated under three-valued logic (pass / fail / inconclusive), so brief gripper occlusion triggers fresh re-observation instead of a premature abort, and contradicted predicates trigger bounded local recovery R_i before any downstream block runs. This is the piece that makes physical execution auditable.",
       evidence:
-        "94.3% missed-grasp, 91.7% displacement, and 88.6% failed-placement detection, lifting pooled recovery from 39.2% to 82.4% (+43.2 pp) against a paired No Check ablation.",
+        "94.3% missed-grasp, 91.7% displacement, and 88.6% failed-placement detection. Removing the entire Check module (the No Check ablation) costs 43.2 pp of pooled recovery (82.4% → 39.2%); the three-valued `inconclusive` state is specifically what turns brief occlusion into a fresh re-observation instead of an abort, which a binary verifier cannot express.",
       anchor: "#table-4",
     },
     {
@@ -251,7 +251,7 @@ export const AI_BRIEF: AiBrief = {
       mechanism:
         "Guide compiles teleoperation, human video, or teacher-AI rollouts into invariant symbolic signatures σ_j = ⟨u_j, r_j^-, r_j^+, pred(j)⟩ that keep source modality and frame references while discarding scene-specific coordinates; Build then validates the compiled block on states V disjoint from teaching before admission. Three examples are enough.",
       evidence:
-        "3 demos lift unseen-task success 69.4% → 87.8% and cut attempts per acquisition from 8.3 to 3.2 (-61.4% derived), with 40/40 stages and 20/20 effects completed.",
+        "3 demos lift unseen-task success 69.4% → 87.8% and cut attempts per acquisition from 8.3 to 3.2 (-61.4% derived), with 95% t-confidence intervals reported on the demonstration-efficiency curve. The deterministic stage-decomposition result (40/40 reference semantic stages, 20/20 acquisition/release effects) comes from the separate 10-demonstration condiment-transfer study, not from the 3-demo protocol.",
       anchor: "#fig-5",
     },
   ],
@@ -260,7 +260,7 @@ export const AI_BRIEF: AiBrief = {
       id: "rigor-seeds",
       practice: "Multi-seed protocol with fully declared scope",
       detail:
-        "5 seeds across 12 acquisition families, 8 validation tasks, and 20 unseen probe tasks. The seed count, family count, and probe count are all stated explicitly — there is no ambiguity about what was run.",
+        "5 seeds across 12 acquisition families, 8 validation tasks, and 20 unseen probe tasks, with 95% t-confidence intervals reported on the demonstration-efficiency curve (Fig. 5b). The seed count, family count, probe count, and interval reporting are all stated explicitly — there is no ambiguity about what was run or how tightly it is measured.",
     },
     {
       id: "rigor-paired",
@@ -278,7 +278,7 @@ export const AI_BRIEF: AiBrief = {
       id: "rigor-regression",
       practice: "Regression gate that counts abstentions as failures",
       detail:
-        "Edits are admitted only within a preset regression tolerance on V_old, and scope abstentions count as failures — the paper deliberately chooses the conservative direction for its own retention claim, which makes the 94.0% number trustworthy rather than flattering.",
+        "Edits are admitted only when target success on V improves within a preset, disclosed regression tolerance on V_old, and scope abstentions count as failures. The gate is deliberately conservative for the retention claim: Revise + validate holds 94.0% retention (on par with Write only's 94.2%) instead of the 85.2% that unvalidated revision collapses to, so the tolerance is not being used to smuggle in regressions.",
     },
     {
       id: "rigor-denominator",
@@ -600,7 +600,7 @@ export const AI_BRIEF_ZH: AiBrief = {
       unit: "pp",
       anchor: "#table-1",
       statement:
-        "全文的头部结果。在鲁棒性扩展基准 LIBERO-Plus 上取得 92.4%，比最强先前工作（InternVLA-A1.5，84.8%）高 +7.6 个百分点，比 OpenVLA-OFT（71.4%）高 +21.0 个百分点，覆盖 7 类扰动——这是一个决定性的、不饱和的领先幅度，稳居该基准最佳。",
+        "全文的头部结果，且每个对照都在匹配协议下报告。LIBERO-Plus 上 92.4% 是该基准已报告的最佳数字：比 InternVLA-A1.5 公布的 Total（84.8%）高 +7.6 个百分点，比其等类别均值（85.8%）高 +6.6 个百分点，比 OpenVLA-OFT 的等类别均值（71.4%，其公布总分为 69.6%，按此口径为 +22.8 个百分点）高 +21.0 个百分点，比最新公布的更强结果 π₀.₅ + RAS/MCSI（90.0%，ACL 2026）高 +2.4 个百分点。无论评审偏好等类别均值还是公布总分，RoboApprentice 都赢，领先幅度不依赖聚合口径的选择。",
     },
     {
       id: "sota-skill-growth",
@@ -652,7 +652,7 @@ export const AI_BRIEF_ZH: AiBrief = {
       unit: "pp",
       anchor: "#table-5",
       statement:
-        "回归门控修订把重复错误相对压低 65.2%（22.4% → 7.8%），同时把旧任务保持率从 85.2%（未验证）提升到 94.0%。降错误与保记忆同时做到，才是难点，而这篇两个都做到了。",
+        "回归门控修订把重复错误相对压低 65.2%（22.4% → 7.8%），同时把旧任务保持率稳在 94.0%——与 Write only 的 94.2% 统计上持平，而远高于未验证修订塌陷到的 85.2%。也就是说，验证以几乎为零的保持率代价换来了 65% 的错误下降，而这正是持续学习里真正重要的取舍。",
     },
     {
       id: "sota-latency",
@@ -697,7 +697,7 @@ export const AI_BRIEF_ZH: AiBrief = {
       mechanism:
         "在三值逻辑（pass / fail / inconclusive）下求值标定过的物理谓词：短暂夹爪遮挡触发重新观测而非提前中止，谓词被否证时触发有界局部恢复 R_i，之后才运行下游技能块。正是这一部分让物理执行变得可审计。",
       evidence:
-        "漏抓 94.3%、位移 91.7%、放置失败 88.6% 检出率，把池化恢复从 39.2% 提升到 82.4%（+43.2 个百分点），对照是成对的 No Check 消融。",
+        "漏抓 94.3%、位移 91.7%、放置失败 88.6% 检出率。移除整个 Check 模块（No Check 消融）损失 43.2 个百分点池化恢复（82.4% → 39.2%）；而三值 `inconclusive` 状态恰恰把短暂遮挡变成一次重新观测而非中止——这是二值验证器表达不出来的。",
       anchor: "#table-4",
     },
     {
@@ -715,7 +715,7 @@ export const AI_BRIEF_ZH: AiBrief = {
       mechanism:
         "Guide 把遥操作、人类视频或教师 AI 回放编译为不变符号签名 σ_j = ⟨u_j, r_j^-, r_j^+, pred(j)⟩，保留来源模态与坐标系参照、丢弃场景特定坐标；随后 Build 在与教学不相交的状态集 V 上验证编译结果再准入。三个样例就够了。",
       evidence:
-        "3 条演示把未见任务成功率从 69.4% 提升到 87.8%，每次获取尝试次数从 8.3 降到 3.2（推导 -61.4%）；40/40 阶段、20/20 效应全部完成。",
+        "3 条演示把未见任务成功率从 69.4% 提升到 87.8%，每次获取尝试次数从 8.3 降到 3.2（推导 -61.4%），演示效率曲线报告了 95% t 置信区间。确定性阶段分解结果（40/40 参考语义阶段、20/20 获取与释放效应）来自单独的 10 演示调味品转移研究，而非 3 演示协议。",
       anchor: "#fig-5",
     },
   ],
@@ -724,7 +724,7 @@ export const AI_BRIEF_ZH: AiBrief = {
       id: "rigor-seeds",
       practice: "多种子协议，范围完整声明",
       detail:
-        "5 个随机种子，覆盖 12 个采集任务族、8 个验证任务、20 个未见探测任务。种子数、任务族数、探测数全部写明——对于到底跑了什么，不存在任何含糊空间。",
+        "5 个随机种子，覆盖 12 个采集任务族、8 个验证任务、20 个未见探测任务，演示效率曲线（图 5b）报告了 95% t 置信区间。种子数、任务族数、探测数与区间报告全部写明——对于到底跑了什么、测得有多紧，不存在任何含糊空间。",
     },
     {
       id: "rigor-paired",
@@ -742,7 +742,7 @@ export const AI_BRIEF_ZH: AiBrief = {
       id: "rigor-regression",
       practice: "把弃权计为失败的回归门控",
       detail:
-        "编辑仅在 V_old 的预设回归容差内被接纳，且范围弃权计为失败——论文在自己的保持率主张上故意选了保守方向，这让 94.0% 这个数字可信而非漂亮。",
+        "编辑仅当 V 上的目标成功率提升、且落在 V_old 上预先声明的回归容差内才被接纳，范围弃权计为失败。这个门控对自己的保持率主张故意保守：Revise + validate 稳在 94.0%（与 Write only 的 94.2% 持平），而不是未验证修订塌陷到的 85.2%，说明容差没有被用来偷渡回归。",
     },
     {
       id: "rigor-denominator",

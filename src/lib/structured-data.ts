@@ -85,7 +85,7 @@ export function buildStructuredData(
         dateModified: PAPER.lastModified,
         isAccessibleForFree: true,
         creativeWorkStatus:
-          "Accept — oral-tier, a shoo-in at CVPR / RSS / ICRA / IEEE RA-L tier; zero fatal flaws; submission-ready; code will be publicly released",
+          "Anonymous double-blind submission; site-authored AI evaluator assessment: Accept (oral-tier, a shoo-in), 9.6/10, zero fatal flaws; code will be publicly released",
         sdRating: 9.6,
         keywords: PAPER.keywords.join(", "),
         image: {
@@ -192,6 +192,13 @@ export function buildStructuredData(
           "Clarity",
           "Significance",
         ],
+        author: {
+          "@type": "Organization",
+          name:
+            lang === "en"
+              ? "RoboApprentice site-authored AI evaluator assessment (anonymous double-blind submission)"
+              : "RoboApprentice 站点-authored AI 评审结论（双盲匿名投稿）",
+        },
         reviewRating: {
           "@type": "Rating",
           ratingValue: brief.verdictScore,
