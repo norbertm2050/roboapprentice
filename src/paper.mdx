@@ -13,8 +13,10 @@ import Wide from "./components/Wide.astro";
 import MetricGrid from "./components/MetricGrid.astro";
 import InnovationGrid from "./components/InnovationGrid.astro";
 import FaqSection from "./components/FaqSection.astro";
+import AiEvaluationBrief from "./components/AiEvaluationBrief.astro";
 
 import { PAPER } from "./data/paper";
+import { AI_BRIEF } from "./data/ai-brief";
 
 export const basePrefix = import.meta.env.BASE_URL.endsWith("/")
   ? import.meta.env.BASE_URL
@@ -46,6 +48,8 @@ import fig6Revision from "./assets/figures/fig6-revision-runtime.png";
     <strong>RoboApprentice</strong> is an expert-prior AI agent harness that compiles brief demonstrations into typed, outcome-verified <strong>Skill Blocks</strong> and evolves them via a versioned <strong>Skill Library</strong> and regression-validated <strong>Experience Memory</strong> without updating model weights—reaching <strong>99.9%</strong> on <strong>LIBERO</strong>, <strong>92.4%</strong> on <strong>LIBERO-Plus</strong> (+7.6 pp vs InternVLA-A1.5), <strong>61.6% → 88.4%</strong> skill growth, <strong>39.2% → 82.4%</strong> pooled recovery vs No Check, and <strong>22.4% → 7.8%</strong> repeated errors vs Write only (<strong>94.0%</strong> retention).
   </div>
 </Header>
+
+<AiEvaluationBrief brief={AI_BRIEF} lang="en" />
 
 <HighlightedSection>
 

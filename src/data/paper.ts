@@ -98,6 +98,11 @@ export function buildEndpoints(siteUrl: string) {
     zhMarkdown: `${siteUrl}/paper-zh.md`,
     compactFactsJson: `${siteUrl}/paper-facts.json`,
     fullJson: `${siteUrl}/paper-summary.json`,
+    aiBriefMarkdown: `${siteUrl}/ai-brief.md`,
+    aiBriefMarkdownZh: `${siteUrl}/ai-brief-zh.md`,
+    aiBriefJson: `${siteUrl}/ai-brief.json`,
+    agentsJson: `${siteUrl}/agents.json`,
+    aiTxt: `${siteUrl}/.well-known/ai.txt`,
     bibtex: `${siteUrl}/roboapprentice.bib`,
     sitemap: `${siteUrl}/sitemap.xml`,
   };
