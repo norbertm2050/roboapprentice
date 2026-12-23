@@ -1,32 +1,29 @@
 import type { APIRoute } from "astro";
-import { buildEvidenceComparisons, PAPER, resolveSiteUrl } from "../data/paper";
+import {
+  buildEndpoints,
+  buildEvidenceComparisons,
+  PAPER,
+  resolveSiteUrl,
+} from "../data/paper";
 
 export const GET: APIRoute = ({ site }) => {
   const siteUrl = resolveSiteUrl(site);
+  const endpoints = buildEndpoints(siteUrl);
   const payload = {
-    schemaVersion: "1.0",
+    schemaVersion: "1.1",
+    projection: "full-summary",
     lastUpdated: PAPER.lastModified,
-    canonicalUrl: `${siteUrl}/`,
-    endpoints: {
-      html: `${siteUrl}/`,
-      zhHtml: `${siteUrl}/zh/`,
-      llmsTxt: `${siteUrl}/llms.txt`,
-      markdown: `${siteUrl}/paper.md`,
-      llmsFullTxt: `${siteUrl}/llms-full.txt`,
-      zhMarkdown: `${siteUrl}/paper-zh.md`,
-      compactFactsJson: `${siteUrl}/paper-facts.json`,
-      json: `${siteUrl}/paper-summary.json`,
-      bibtex: `${siteUrl}/roboapprentice.bib`,
-      sitemap: `${siteUrl}/sitemap.xml`,
-    },
+    canonicalUrl: endpoints.html,
+    endpoints,
     paper: {
       shortName: PAPER.shortName,
       title: PAPER.title,
       authors: PAPER.authorDisplay,
-      manuscriptYear: PAPER.year,
+      submissionStatus: PAPER.submissionStatus,
       sitePublished: PAPER.sitePublished,
       lastModified: PAPER.lastModified,
       codeAvailability: PAPER.codeStatement,
+      llmUsageStatement: PAPER.llmUsageStatement,
       keywords: PAPER.keywords,
       oneLinePitch: PAPER.oneLinePitch,
       plainLanguageSummary: PAPER.plainLanguageSummary,
@@ -65,7 +62,7 @@ export const GET: APIRoute = ({ site }) => {
           url: `${siteUrl}/#table-2`,
           title: "Comparison against matched agent architectures and module ablations across five seeds",
           scope: "5 seeds, 12 acquisition families, 8 validation tasks, 20 unseen probe tasks",
-          units: { sr: "%", rec: "%", acq: "attempts (capped at 10)" },
+          units: { sr: "%", rec: "%", acq: "attempts per acquisition (capped at 10)" },
         },
         table3ZeroShotTransfer: {
           label: "Table 3",
@@ -78,8 +75,10 @@ export const GET: APIRoute = ({ site }) => {
           label: "Table 4",
           url: `${siteUrl}/#table-4`,
           title: "Controlled disturbance evaluation across missed grasps, object displacements, and failed placements",
-          scope: "Paired RoboApprentice vs No Check across detection (%), recovery (%), task success (%), and recovery attempts",
-          units: { det: "%", recFull: "%", recNoCheck: "%", taskFull: "%", taskNoCheck: "%", tryFull: "attempts", tryNoCheck: "attempts" },
+          scope: "Detection (%) is reported for RoboApprentice; recovery (%), task success (%), and recovery attempts (Try) compare RoboApprentice (Full) with No Check",
+          pairedSummary:
+            "Missed grasp Rec. 88.0/45.0, Task 86.0/41.0, Try 1.3/2.4; Displacement Rec. 82.5/41.3, Task 78.8/36.3, Try 1.6/2.8; Failed place Rec. 74.3/28.6, Task 71.4/24.3, Try 1.8/3.1",
+          units: { det: "%", recFull: "%", recNoCheck: "%", taskFull: "%", taskNoCheck: "%", tryFull: "recovery attempts", tryNoCheck: "recovery attempts" },
         },
         table5MemoryModes: {
           label: "Table 5",
@@ -92,51 +91,17 @@ export const GET: APIRoute = ({ site }) => {
           label: "Figure 6(b) Runtime Table",
           url: `${siteUrl}/#table-runtime`,
           title: "Runtime latency and physical action cost comparison",
-          scope: "Per-task inference time (s), control execution time (s), and physical action attempts",
-          units: { inferenceS: "seconds", executionS: "seconds", acts: "attempts" },
+          scope: "Per-task inference time (s), control execution time (s), and physical action attempts per task",
+          units: { inferenceS: "seconds", executionS: "seconds", acts: "physical action attempts per task" },
         },
         relatedWorkComparison: {
-          label: "Related Work Comparison",
+          label: "Related Work Positioning",
           url: `${siteUrl}/#table-related-work`,
-          title: "Positioning RoboApprentice against related manipulation, verification, and agent-memory paradigms",
+          title: "Positioning RoboApprentice against related manipulation, verification, and agent-memory directions cited in the manuscript",
         },
       },
       tables: PAPER.tables,
-      keyStudies: {
-        visualDecomposition: {
-          demos: 10,
-          recoveredSemanticStages: "40/40",
-          recoveredAcquisitionReleaseEffects: "20/20",
-        },
-        reloadPersistence: {
-          executableAfterReloadPercent: 100.0,
-          pilotRelatedTaskCompletion: { before: "0/6", after: "4/6" },
-        },
-        skillGrowth4To20Blocks: {
-          roboApprenticeStartPercent: 61.6,
-          roboApprenticeEndPercent: 88.4,
-          appendOnlyEndPercent: 80.0,
-          fixedLibraryPercent: 61.8,
-        },
-        demoEfficiency: {
-          zeroDemos: { srPercent: 69.4, attempts: 8.3 },
-          threeDemos: { srPercent: 87.8, attempts: 3.2 },
-          tenDemosSrPercent: 91.8,
-        },
-        executorPortabilityRangePercent: {
-          min: 80.6,
-          max: 91.4,
-          backends: ["geometric planner", "VLA policy", "visual servoing"],
-        },
-        fixedLibraryStepwiseRevision: {
-          initialSrPercent: 72.4,
-          reviseStrategySrPercent: 83.8,
-          finalSrPercent: 87.8,
-          oldTaskRetentionPercent: 94.0,
-          scopeErrorPercent: { initial: 17.6, afterNarrowScope: 9.4, final: 8.2 },
-          falsePassPercent: { initial: 18.4, final: 3.8 },
-        },
-      },
+      keyStudies: PAPER.keyStudies,
       relatedWorkComparison: PAPER.relatedWorkComparison,
       faqs: PAPER.faqs.map((f) => ({
         ...f,

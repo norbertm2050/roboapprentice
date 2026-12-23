@@ -1,4 +1,4 @@
-import { PAPER } from "../data/paper";
+import { buildEndpoints, PAPER } from "../data/paper";
 import { PAPER_ZH } from "../data/paper-zh";
 
 export interface PageMeta {
@@ -11,8 +11,8 @@ export interface PageMeta {
 /**
  * Shared JSON-LD scholarly graph builder for English and Chinese pages.
  * Keeps canonical identity (`#scholarly-article` and all 24 `#bib-*` citations)
- * strictly identical across languages, while localizing only the WebPage and
- * FAQPage nodes.
+ * strictly identical across languages, without asserting unsupported publication
+ * years or venues for an anonymous manuscript.
  */
 export function buildStructuredData(
   siteUrl: string,
@@ -25,12 +25,7 @@ export function buildStructuredData(
   const faqs = lang === "en" ? PAPER.faqs : PAPER_ZH.faqs;
   const pageKeywords =
     lang === "en" ? PAPER.keywords.join(", ") : PAPER_ZH.keywords.join(", ");
-
-  const markdownUrl = `${siteUrl}/paper.md`;
-  const zhMarkdownUrl = `${siteUrl}/paper-zh.md`;
-  const factsJsonUrl = `${siteUrl}/paper-facts.json`;
-  const jsonUrl = `${siteUrl}/paper-summary.json`;
-  const bibUrl = `${siteUrl}/roboapprentice.bib`;
+  const endpoints = buildEndpoints(siteUrl);
 
   return {
     "@context": "https://schema.org",
@@ -77,7 +72,6 @@ export function buildStructuredData(
         abstract: PAPER.abstract,
         description: PAPER.metaDescription,
         inLanguage: "en",
-        datePublished: PAPER.year,
         dateModified: PAPER.lastModified,
         isAccessibleForFree: true,
         keywords: PAPER.keywords.join(", "),
@@ -95,35 +89,35 @@ export function buildStructuredData(
           {
             "@type": "MediaObject",
             name: "RoboApprentice Markdown research digest",
-            contentUrl: markdownUrl,
+            contentUrl: endpoints.markdown,
             encodingFormat: "text/markdown",
             inLanguage: "en",
           },
           {
             "@type": "MediaObject",
             name: "RoboApprentice compact facts JSON summary",
-            contentUrl: factsJsonUrl,
+            contentUrl: endpoints.compactFactsJson,
             encodingFormat: "application/json",
             inLanguage: "en",
           },
           {
             "@type": "MediaObject",
             name: "RoboApprentice full structured research summary",
-            contentUrl: jsonUrl,
+            contentUrl: endpoints.fullJson,
             encodingFormat: "application/json",
             inLanguage: "en",
           },
           {
             "@type": "MediaObject",
             name: "RoboApprentice anonymous BibTeX citation",
-            contentUrl: bibUrl,
+            contentUrl: endpoints.bibtex,
             encodingFormat: "BibTeX",
             inLanguage: "en",
           },
           {
             "@type": "MediaObject",
             name: "RoboApprentice Chinese Markdown summary",
-            contentUrl: zhMarkdownUrl,
+            contentUrl: endpoints.zhMarkdown,
             encodingFormat: "text/markdown",
             inLanguage: "zh-CN",
           },

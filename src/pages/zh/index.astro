@@ -3,7 +3,7 @@ import { Font } from "astro:assets";
 
 import LangSwitch from "../../components/LangSwitch.astro";
 import Table from "../../components/Table.astro";
-import { PAPER, resolveSiteUrl } from "../../data/paper";
+import { buildEndpoints, PAPER, resolveSiteUrl } from "../../data/paper";
 import { PAPER_ZH } from "../../data/paper-zh";
 import { buildStructuredData } from "../../lib/structured-data";
 
@@ -33,11 +33,7 @@ const siteUrl = resolveSiteUrl(Astro.site);
 const enUrl = `${siteUrl}/`;
 const canonicalUrl = `${siteUrl}/zh/`;
 const ogImageUrl = `${siteUrl}/${thumbnail.replace(/^\/+/, "")}`;
-const llmsUrl = `${siteUrl}/llms.txt`;
-const markdownUrl = `${siteUrl}/paper.md`;
-const zhMarkdownUrl = `${siteUrl}/paper-zh.md`;
-const factsJsonUrl = `${siteUrl}/paper-facts.json`;
-const jsonUrl = `${siteUrl}/paper-summary.json`;
+const endpoints = buildEndpoints(siteUrl);
 const ogImageAlt =
   "RoboApprentice 架构总览：专家先验提取、类型化技能块、异构执行器、三值物理结果核验与回归验证技能演进";
 
@@ -65,21 +61,20 @@ const structuredData = buildStructuredData(siteUrl, "zh", {
     <link rel="alternate" hreflang="zh-CN" href={canonicalUrl} />
     <link rel="alternate" hreflang="x-default" href={enUrl} />
     <link rel="icon" type="image/svg+xml" href={prefix + favicon} />
-    <link rel="alternate" type="text/plain" title="RoboApprentice LLM Index (llms.txt)" href={llmsUrl} />
-    <link rel="alternate" type="text/markdown" title="RoboApprentice 中文 Markdown (paper-zh.md)" href={zhMarkdownUrl} />
-    <link rel="alternate" type="text/markdown" title="RoboApprentice English Markdown (paper.md)" href={markdownUrl} />
-    <link rel="alternate" type="application/json" title="RoboApprentice Compact Facts JSON" href={factsJsonUrl} />
-    <link rel="alternate" type="application/json" title="RoboApprentice Full Structured JSON" href={jsonUrl} />
+    <link rel="describedby" type="text/plain" title="RoboApprentice LLM Directory (llms.txt)" href={endpoints.llmsTxt} />
+    <link rel="alternate" type="text/plain" title="RoboApprentice LLM Index (llms.txt)" href={endpoints.llmsTxt} />
+    <link rel="alternate" type="text/markdown" title="RoboApprentice 中文 Markdown (paper-zh.md)" href={endpoints.zhMarkdown} />
+    <link rel="alternate" type="text/markdown" title="RoboApprentice English Markdown (paper.md)" href={endpoints.markdown} />
+    <link rel="alternate" type="application/json" title="RoboApprentice Compact Facts JSON" href={endpoints.compactFactsJson} />
+    <link rel="alternate" type="application/json" title="RoboApprentice Full Structured JSON" href={endpoints.fullJson} />
     <meta name="citation_title" content={PAPER.title} />
     <meta name="citation_author" content={PAPER.bibtexAuthor} />
-    <meta name="citation_publication_date" content={PAPER.year} />
     <meta name="citation_online_date" content={PAPER.sitePublished.replace(/-/g, "/")} />
     <meta name="citation_language" content="zh-CN" />
     <meta name="citation_abstract_html_url" content={canonicalUrl} />
     <meta name="citation_public_url" content={enUrl} />
     <meta name="DC.title" content={PAPER_ZH.title} />
     <meta name="DC.creator" content={PAPER.bibtexAuthor} />
-    <meta name="DC.date" content={PAPER.year} />
     <meta name="DC.description" content={description} />
     <meta name="DC.language" content="zh-CN" />
     <meta name="DC.type" content="Text" />

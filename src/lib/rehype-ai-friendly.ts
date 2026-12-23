@@ -98,6 +98,8 @@ function walk(
     if (isElement(child)) {
       visitor(node, child, i);
       walk(child, visitor);
+    } else if (child && "children" in child && Array.isArray((child as Parent).children)) {
+      walk(child as Parent, visitor);
     }
   }
 }
@@ -148,6 +150,20 @@ function cleanMathTextNodes(node: Parent) {
   }
 }
 
+function normalizeOthersText(node: Parent) {
+  if (!Array.isArray(node.children)) return;
+  for (const child of node.children) {
+    if (child.type === "text") {
+      child.value = child.value
+        .replace(/,\s*&\s*others\b/g, ", et al.")
+        .replace(/\s*&\s*others\b/g, " et al.")
+        .replace(/et al\.\./g, "et al.");
+    } else if (isElement(child)) {
+      normalizeOthersText(child);
+    }
+  }
+}
+
 function extractEqNumber(latex: string): number | null {
   const m = latex.match(/\\tag\{(\d+)\}/);
   return m ? Number(m[1]) : null;
@@ -159,8 +175,9 @@ function linkifyAndPolishCslEntry(el: Element) {
   for (const child of el.children) {
     if (child.type === "text") {
       const value = child.value
-        .replace(/,\s*&\s*others\./g, ", et al.")
-        .replace(/\s*&\s*others\./g, " et al.")
+        .replace(/,\s*&\s*others\.?/g, ", et al.")
+        .replace(/\s*&\s*others\.?/g, " et al.")
+        .replace(/et al\.\./g, "et al.")
         .replace(/\$\\pi_0\$/g, "π₀");
       const urlRegex = /(https?:\/\/[^\s<]+)/g;
       let lastIndex = 0;
@@ -205,17 +222,6 @@ function linkifyAndPolishCslEntry(el: Element) {
   el.children = newChildren;
 }
 
-/**
- * Rehype plugin for maximum AI/parser resilience and evidence addressability:
- * 1. Cleans KaTeX MathML (<semantics>/<annotation> -> data-latex, strips invisible chars),
- *    assigns stable equation anchors `#eq-1`..`#eq-4`, and appends a code-protected visible
- *    plain-text formula (`<p class="math-plain">Eq. (N): <code>...</code></p>`).
- * 2. Promotes preceding table caption paragraphs into semantic <caption> elements and assigns
- *    stable table anchors (`#table-notation`, `#table-1`..`#table-5`, `#table-runtime`, `#table-related-work`).
- * 3. Adds `scope="col"` on all thead headers and `<th scope="row">` on first-column row keys.
- * 4. Linkifies arXiv URLs inside `#refs` `.csl-entry` nodes, normalizes `, & others.` -> `, et al.`,
- *    and segments `#refs` into four compact thematic `<section><h3>...</h3><ol><li id="bib-*">...</ol></section>` groups.
- */
 export function rehypeAiFriendly() {
   return (tree: Root) => {
     const isChineseDoc = getText(tree).includes("参考文献");
@@ -291,6 +297,11 @@ export function rehypeAiFriendly() {
             el.children = [...el.children, plainLine];
           }
         }
+      }
+
+      // Normalize `& others` -> `et al.` in inline citation links too
+      if (el.tagName === "a" && typeof el.properties?.href === "string" && el.properties.href.startsWith("#bib-")) {
+        normalizeOthersText(el);
       }
 
       // Table column & row header semantics

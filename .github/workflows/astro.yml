@@ -75,27 +75,20 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-      - name: Verify all live endpoints, fonts, OG image, redirect & notify IndexNow
+      - name: Verify live HTTPS endpoints, fonts, CSS, WebP images & redirect
+        id: live_verify
         env:
           SITE_ORIGIN: ${{ needs.build.outputs.site_origin }}
         run: |
           set -euo pipefail
-          HOST="${SITE_ORIGIN#https://}"
-          HOST="${HOST%/}"
-
           python3 - << 'PY'
           import os, re, socket, ssl, sys, time, urllib.request, urllib.error
 
           origin = os.environ["SITE_ORIGIN"].rstrip("/")
           indexnow_key = os.environ["INDEXNOW_KEY"]
-          host = origin.replace("https://", "").replace("http://", "").split("/", 1)[0]
-
-          # Check whether custom-domain DNS & TLS are live yet (initial bootstrap before Cloudflare CNAME)
-          try:
-              socket.getaddrinfo(host, 443)
-          except socket.gaierror as exc:
-              print(f"::warning::DNS for {host} is not resolving yet ({exc}); skipping live probe & IndexNow until Cloudflare CNAME is configured.")
-              sys.exit(0)
+          if not origin.startswith("https://"):
+              print(f"ERROR: Expected https:// origin, got {origin}")
+              sys.exit(1)
 
           checks = [
               ("", "text/html"),
@@ -114,71 +107,107 @@ jobs:
               ("favicon.svg", "image/svg+xml"),
           ]
 
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
           def fetch(url: str, follow: bool = True):
-              class NoRedirect(urllib.request.HTTPRedirectHandler):
-                  def redirect_request(self, req, fp, code, msg, headers, newurl):
-                      return None
               opener = urllib.request.build_opener() if follow else urllib.request.build_opener(NoRedirect)
-              req = urllib.request.Request(url, headers={"User-Agent": "RoboApprentice-CI-Verifier/1.0"})
+              req = urllib.request.Request(url, headers={"User-Agent": "RoboApprentice-CI-Verifier/2.0"})
               try:
                   with opener.open(req, timeout=20) as resp:
-                      return resp.status, dict(resp.headers), resp.read()
+                      return resp.status, resp.geturl(), dict(resp.headers), resp.read()
               except urllib.error.HTTPError as e:
-                  return e.code, dict(e.headers), e.read()
-
-          try:
-              fetch(f"{origin}/")
-          except (urllib.error.URLError, ssl.SSLError) as exc:
-              print(f"::warning::HTTPS for {origin} is not ready yet ({exc}); skipping live probe until GitHub Pages TLS finishes provisioning.")
-              sys.exit(0)
+                  return e.code, e.geturl(), dict(e.headers), e.read()
 
           failures = []
-          root_html = ""
-          for attempt in range(1, 4):
+          for attempt in range(1, 6):
               failures = []
-              for path, expected_mime in checks:
-                  url = f"{origin}/{path}"
-                  code, hdrs, body = fetch(url)
-                  ctype = next((v for k, v in hdrs.items() if k.lower() == "content-type"), "")
-                  print(f"[attempt {attempt}] {url} -> HTTP {code} ({ctype}, {len(body)} B)")
-                  if code != 200 or len(body) == 0:
-                      failures.append(f"{url}: HTTP {code}, {len(body)} B")
-                  elif expected_mime and expected_mime not in ctype.lower():
-                      if not (path == "sitemap.xml" and "xml" in ctype.lower()):
-                          failures.append(f"{url}: unexpected Content-Type '{ctype}' (expected '{expected_mime}')")
-                  if path == "" and code == 200:
-                      root_html = body.decode("utf-8", errors="replace")
+              root_html = ""
+              try:
+                  for path, expected_mime in checks:
+                      url = f"{origin}/{path}"
+                      code, final_url, hdrs, body = fetch(url)
+                      ctype = next((v for k, v in hdrs.items() if k.lower() == "content-type"), "")
+                      print(f"[attempt {attempt}] {url} -> HTTP {code} ({ctype}, {len(body)} B)")
+                      if code != 200 or len(body) == 0:
+                          failures.append(f"{url}: HTTP {code}, {len(body)} B")
+                      if not final_url.startswith(origin + "/"):
+                          failures.append(f"{url}: final URL {final_url} left expected origin {origin}")
+                      if expected_mime and expected_mime not in ctype.lower():
+                          if not (path == "sitemap.xml" and "xml" in ctype.lower()):
+                              failures.append(f"{url}: unexpected Content-Type '{ctype}' (expected '{expected_mime}')")
+                      if path == f"{indexnow_key}.txt":
+                          if body.decode("utf-8", errors="replace").strip() != indexnow_key:
+                              failures.append(f"{url}: IndexNow key body mismatch")
+                      if path == "" and code == 200:
+                          root_html = body.decode("utf-8", errors="replace")
 
-              zh_code, zh_hdrs, _ = fetch(f"{origin}/zh", follow=False)
-              zh_loc = next((v for k, v in zh_hdrs.items() if k.lower() == "location"), "")
-              print(f"[attempt {attempt}] {origin}/zh -> HTTP {zh_code} Location: {zh_loc}")
-              if zh_code != 301 or zh_loc != f"{origin}/zh/":
-                  failures.append(f"{origin}/zh: expected 301 -> {origin}/zh/, got {zh_code} -> {zh_loc}")
+                  # Check /zh -> exact HTTPS /zh/ 301 redirect
+                  zh_code, _, zh_hdrs, _ = fetch(f"{origin}/zh", follow=False)
+                  zh_loc = next((v for k, v in zh_hdrs.items() if k.lower() == "location"), "")
+                  print(f"[attempt {attempt}] {origin}/zh -> HTTP {zh_code} Location: {zh_loc}")
+                  if zh_code != 301 or zh_loc != f"{origin}/zh/":
+                      failures.append(f"{origin}/zh: expected 301 -> {origin}/zh/, got {zh_code} -> {zh_loc}")
 
-              font_urls = sorted(set(re.findall(r'url\(\s*[\'"]?(/_astro/fonts/[^\'")]+\.woff2)[\'"]?\s*\)', root_html)))
-              print(f"[attempt {attempt}] Live WOFF2 fonts discovered: {font_urls}")
-              if len(font_urls) < 2:
-                  failures.append(f"Expected >=2 live WOFF2 font URLs, found {font_urls}")
-              for fu in font_urls:
-                  fcode, fhdrs, fbody = fetch(f"{origin}{fu}")
-                  fctype = next((v for k, v in fhdrs.items() if k.lower() == "content-type"), "")
-                  print(f"[attempt {attempt}] {origin}{fu} -> HTTP {fcode} ({fctype}, {len(fbody)} B)")
-                  if fcode != 200 or "woff2" not in fctype.lower() or len(fbody) < 1000:
-                      failures.append(f"{origin}{fu}: HTTP {fcode}, {fctype}, {len(fbody)} B")
+                  # Verify both WOFF2 fonts
+                  font_urls = sorted(set(re.findall(r'url\(\s*[\'"]?(/_astro/fonts/[^\'")]+\.woff2)[\'"]?\s*\)', root_html)))
+                  print(f"[attempt {attempt}] Live WOFF2 fonts: {font_urls}")
+                  if len(font_urls) < 2:
+                      failures.append(f"Expected >=2 live WOFF2 font URLs, found {font_urls}")
+                  for fu in font_urls:
+                      fcode, _, fhdrs, fbody = fetch(f"{origin}{fu}")
+                      fctype = next((v for k, v in fhdrs.items() if k.lower() == "content-type"), "")
+                      print(f"[attempt {attempt}] {origin}{fu} -> HTTP {fcode} ({fctype}, {len(fbody)} B)")
+                      if fcode != 200 or "woff2" not in fctype.lower() or len(fbody) < 1000:
+                          failures.append(f"{origin}{fu}: HTTP {fcode}, {fctype}, {len(fbody)} B")
+
+                  # Verify CSS stylesheet
+                  css_urls = sorted(set(re.findall(r'href="(/_astro/[^"]+\.css)"', root_html)))
+                  if not css_urls:
+                      failures.append("No live CSS stylesheet link found in root HTML")
+                  for cu in css_urls:
+                      ccode, _, chdrs, cbody = fetch(f"{origin}{cu}")
+                      cctype = next((v for k, v in chdrs.items() if k.lower() == "content-type"), "")
+                      if ccode != 200 or "css" not in cctype.lower() or len(cbody) < 1000:
+                          failures.append(f"{origin}{cu}: HTTP {ccode}, {cctype}, {len(cbody)} B")
+
+                  # Verify all 6 fallback WebP images
+                  webp_urls = sorted(set(re.findall(r'src="(/_astro/[^"]+\.webp)"', root_html)))
+                  if len(webp_urls) < 6:
+                      failures.append(f"Expected >=6 live fallback WebP URLs, found {len(webp_urls)}")
+                  for wu in webp_urls:
+                      wcode, _, whdrs, wbody = fetch(f"{origin}{wu}")
+                      wctype = next((v for k, v in whdrs.items() if k.lower() == "content-type"), "")
+                      if wcode != 200 or "webp" not in wctype.lower() or len(wbody) < 1000:
+                          failures.append(f"{origin}{wu}: HTTP {wcode}, {wctype}, {len(wbody)} B")
+              except (urllib.error.URLError, ssl.SSLError, socket.gaierror, TimeoutError) as exc:
+                  failures.append(f"Network/TLS error on attempt {attempt}: {exc}")
 
               if not failures:
                   break
-              if attempt < 3:
-                  time.sleep(6)
+              if attempt < 5:
+                  time.sleep(8)
 
           if failures:
-              print("LIVE VERIFICATION FAILURES:")
+              print("LIVE VERIFICATION FAILED:")
               for f in failures:
                   print("  -", f)
               sys.exit(1)
-          print("All live endpoints, 2 WOFF2 fonts, and /zh 301 redirect verified!")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as gh_out:
+              gh_out.write("verified=true\n")
+          print("All 14 live HTTPS endpoints, exact IndexNow key, 2 WOFF2 fonts, CSS, 6 WebP images, and /zh 301 redirect verified!")
           PY
 
+      - name: Notify IndexNow (only after strict HTTPS verification passes)
+        if: steps.live_verify.outputs.verified == 'true'
+        env:
+          SITE_ORIGIN: ${{ needs.build.outputs.site_origin }}
+        run: |
+          set -euo pipefail
+          HOST="${SITE_ORIGIN#https://}"
+          HOST="${HOST%/}"
           status=$(curl -sS -o /tmp/indexnow_resp.txt -w "%{http_code}" -X POST "https://api.indexnow.org/indexnow" \
             -H "Content-Type: application/json; charset=utf-8" \
             --data "{
