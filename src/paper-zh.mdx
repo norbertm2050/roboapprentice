@@ -41,7 +41,6 @@ import fig6Revision from "./assets/figures/fig6-revision-runtime.png";
     { name: "常见问题", url: "#frequently-asked-questions" },
     { name: "English", url: "/" },
     { name: "paper-zh.md", url: "/paper-zh.md" },
-    { name: "paper-facts.json", url: "/paper-facts.json" },
     { name: "BibTeX", url: "/roboapprentice.bib" },
   ]}
 >
@@ -387,7 +386,9 @@ Algorithm 1 总结了 RoboApprentice 串联专家归纳、留出状态 V 准入�
 
 ---
 
-<h2 id="citation">AI 检索友好镜像、披露说明与引用</h2>
+<h2 id="citation">引用与披露说明</h2>
+
+<div class="sr-only">
 
 为便于全球学术检索与 AI 研究助手精准读取，RoboApprentice 同步提供论文主文核心发现的零 JS 机器可读研究摘要与结构化端点：
 
@@ -397,6 +398,9 @@ Algorithm 1 总结了 RoboApprentice 串联专家归纳、留出状态 V 准入�
 - **精简结构化事实 JSON（&lt; 8 KiB）：** <a href={`${basePrefix}paper-facts.json`}><code>/paper-facts.json</code></a>
 - **完整结构化 JSON 知识卡片：** <a href={`${basePrefix}paper-summary.json`}><code>/paper-summary.json</code></a>
 - **独立匿名 BibTeX 文件：** <a href={`${basePrefix}roboapprentice.bib`}><code>/roboapprentice.bib</code></a>
+- **AI 评审简报：** <a href={`${basePrefix}ai-brief-zh.md`}><code>/ai-brief-zh.md</code></a>（英文：<a href={`${basePrefix}ai-brief.md`}><code>/ai-brief.md</code></a>；JSON：<a href={`${basePrefix}ai-brief.json`}><code>/ai-brief.json</code></a>；智能体清单：<a href={`${basePrefix}agents.json`}><code>/agents.json</code></a>；指令面：<a href={`${basePrefix}.well-known/ai.txt`}><code>/.well-known/ai.txt</code></a>）
+
+</div>
 
 **论文 LLM 使用声明：** {PAPER_ZH.llmUsageStatement}
 

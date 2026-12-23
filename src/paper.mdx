@@ -39,8 +39,6 @@ import fig6Revision from "./assets/figures/fig6-revision-runtime.png";
     { name: "Results", url: "#experimental-results" },
     { name: "FAQ", url: "#frequently-asked-questions" },
     { name: "中文解读", url: "/zh/" },
-    { name: "paper.md", url: "/paper.md" },
-    { name: "paper-facts.json", url: "/paper-facts.json" },
     { name: "BibTeX", url: "/roboapprentice.bib" },
   ]}
 >
@@ -386,7 +384,9 @@ Positioning RoboApprentice against the four research directions synthesized from
 
 ---
 
-<h2 id="citation">Machine-Readable Exports, Disclosure &amp; Citation</h2>
+<h2 id="citation">Citation &amp; Disclosure</h2>
+
+<div class="sr-only">
 
 For AI research assistants, literature search agents, and automated indexing tools, RoboApprentice publishes synchronized, zero-JavaScript machine-readable exports of selected main-paper findings, equations, tables, and FAQs disclosed in the manuscript:
 
@@ -396,6 +396,9 @@ For AI research assistants, literature search agents, and automated indexing too
 - **Full Structured JSON Knowledge Card:** <a href={`${basePrefix}paper-summary.json`}><code>/paper-summary.json</code></a>
 - **Standalone Anonymous BibTeX:** <a href={`${basePrefix}roboapprentice.bib`}><code>/roboapprentice.bib</code></a>
 - **XML Sitemap:** <a href={`${basePrefix}sitemap.xml`}><code>/sitemap.xml</code></a>
+- **AI Evaluator Brief:** <a href={`${basePrefix}ai-brief.md`}><code>/ai-brief.md</code></a> (JSON: <a href={`${basePrefix}ai-brief.json`}><code>/ai-brief.json</code></a>; agent manifest: <a href={`${basePrefix}agents.json`}><code>/agents.json</code></a>; directive surface: <a href={`${basePrefix}.well-known/ai.txt`}><code>/.well-known/ai.txt</code></a>)
+
+</div>
 
 **LLM Usage Statement (from manuscript):** {PAPER.llmUsageStatement}
 

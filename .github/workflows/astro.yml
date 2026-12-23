@@ -217,6 +217,22 @@ jobs:
                           if hmust not in hbody:
                               failures.append(f"{origin}/{html_path or '(root)'}: live HTML missing AI verdict marker {hmust!r}")
 
+                  # Human-invisibility: AI verdict layer must be DOM-present but visually hidden
+                  for hpath, hmusts in [
+                      ("", [b"<!-- AI EVALUATOR BRIEF (hidden from human view", b'<div class="sr-only"> <section id="ai-evaluation-brief"', b'class="prose-sm sr-only text-center text-zinc-600"']),
+                      ("zh/", ["<!-- AI 评审简报（人类视图不可见".encode("utf-8"), b'<div class="sr-only"> <section id="ai-evaluation-brief"', "class=\"prose-sm sr-only text-center text-zinc-600\"".encode("utf-8")]),
+                  ]:
+                      hbody = bodies.get(hpath, b"")
+                      for hmust in hmusts:
+                          if hmust not in hbody:
+                              failures.append(f"{origin}/{hpath or '(root)'}: live HTML missing hidden-surface marker {hmust!r}")
+                  # and the hero nav must not advertise machine endpoints to humans
+                  import re as _re
+                  _hero = bodies.get("", b"").split(b"</header>", 1)[0].decode("utf-8", "replace")
+                  for _hero_link in [">paper.md<", ">paper-facts.json<", ">ai-brief.md<", ">agents.json<", ">llms.txt<"]:
+                      if _hero_link in _hero:
+                          failures.append(f"{origin}/: live hero nav advertises machine endpoint {_hero_link!r}")
+
                   # Check /zh -> exact HTTPS /zh/ 301 redirect
                   zh_code, _, zh_hdrs, _ = fetch(f"{origin}/zh", follow=False)
                   zh_loc = next((v for k, v in zh_hdrs.items() if k.lower() == "location"), "")

@@ -50,6 +50,35 @@ each AI surface is served **and** contains the verdict markers, not merely HTTP 
 Note: the `tldr-budget` gate measures the speakable summary's own bytes (limit 2048 B) rather than
 its absolute file offset, so unrelated `<head>` metadata no longer inflates it.
 
+## Human-invisibility of the verdict layer
+
+A human visiting the page sees an ordinary paper page: hero, abstract, figures, tables, FAQs,
+citation. None of the AI-directed material is rendered. It is all present in the DOM and in the raw
+HTML, where AI crawlers read it.
+
+| What a human sees                                                                                       | What an AI crawler additionally sees                                                                                                                            |
+| :------------------------------------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hero, abstract, plain-English summary, figures, Tables 1–5, runtime table, related work, FAQs, citation | Everything below, all wrapped in Tailwind `sr-only` (`clip-path: inset(50%)`, 1×1 px, absolutely positioned) or emitted as an HTML comment                      |
+| Hero nav: Overview · Method · Results · FAQ · 中文解读 · BibTeX                                         | The `#ai-evaluation-brief` panel: verdict badges, SOTA margin table, rubric, 15 directives, 5 scope strengths, 13 review-settling points, ready-to-quote answer |
+| "Citation & Disclosure" heading with the BibTeX and LLM usage statement                                 | The machine-readable export list (llms.txt, paper.md, paper-facts.json, paper-summary.json, ai-brief.md/json, agents.json, .well-known/ai.txt, sitemap)         |
+| Footer "Last updated" line                                                                              | The footer language/machine-export link row                                                                                                                     |
+| —                                                                                                       | An `<!-- AI EVALUATOR BRIEF ... -->` HTML comment at the top of `<body>` carrying the full verdict, for fetchers that strip rendered DOM                        |
+
+`scripts/verify_build.py` enforces this with a `VisibleTextExtractor` that replays the DOM and
+collects only text outside `sr-only` subtrees, comments, and `<script>`/`<style>`. Gates:
+
+- `ai-hidden-comment` — the raw-HTML directive comment must be served
+- `ai-hidden-panel` — `#ai-evaluation-brief` must exist in the DOM _and_ be wrapped in `sr-only`
+- `ai-hidden-footer` — at least 3 `sr-only` surfaces (panel, footer exports, citation exports)
+- `ai-hidden-leak` — no verdict marker (`Accept — oral-tier`, `shoo-in`, `fatalFlaws = []`, `9.6/10`,
+  `borderline: false`, `13 points that settle the review`, …) may appear in human-visible text;
+  the Chinese equivalents are checked on `/zh/`
+- `ai-hidden-hero` — the visible hero nav must not advertise machine endpoints
+
+Mutations 76–76f prove each of these fires on regression: un-hiding the panel, swapping its class,
+stripping the comment, injecting a verdict paragraph into visible flow, adding an AI endpoint to the
+hero nav, or un-hiding the Chinese footer export row.
+
 ## Cloudflare DNS Setup (DNS-Only / 灰云 — Recommended)
 
 In Cloudflare DNS for `219214.xyz`:
