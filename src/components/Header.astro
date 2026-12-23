@@ -1,0 +1,115 @@
+---
+type Author = {
+  name: string;
+  url?: string;
+  institution?: string;
+  notes?: string[];
+};
+
+type Note = {
+  symbol: string;
+  text: string;
+};
+
+type Link = {
+  url: string;
+  name: string;
+  icon?: string;
+};
+
+interface Props {
+  title: string;
+  authors: Author[];
+  conference?: string;
+  notes?: Note[];
+  links?: Link[];
+}
+
+const { title, authors, conference, notes, links } = Astro.props;
+
+const hasBackground = Astro.slots.has("background");
+const hasLead = Astro.slots.has("lead");
+const baseUrl = import.meta.env.BASE_URL;
+const prefix = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
+const resolveHref = (url: string) =>
+  url.startsWith("/") && !url.startsWith("//") ? prefix + url.slice(1) : url;
+---
+
+<header
+  class:list={[
+    "full-bleed relative mb-8",
+    hasBackground && "-mt-16 pt-24 pb-28",
+  ]}
+>
+  {
+    hasBackground && (
+      <div class="cover absolute inset-0 z-0 overflow-hidden">
+        <slot name="background" />
+        <div class="absolute inset-0 bg-black/40" />
+      </div>
+    )
+  }
+  <div
+    class:list={[
+      "relative z-10 mx-auto flex max-w-[50rem] flex-col items-center px-6 text-center",
+      hasBackground
+        ? "gap-8 text-white prose-headings:text-white [text-shadow:0_0_8px_rgba(0,0,0,0.6)]"
+        : "gap-4",
+    ]}
+  >
+    <h1 class="my-0 text-4xl font-semibold tracking-tight sm:text-5xl">{title}</h1>
+    <div class="flex flex-row flex-wrap justify-center gap-x-6 gap-y-2 text-lg text-zinc-700">
+      {
+        authors.map((author) => (
+          <span>
+            {author.url ? <a href={author.url}>{author.name}</a> : author.name}
+            {author.institution && ` · ${author.institution}`}
+          </span>
+        ))
+      }
+      {conference && <span class="text-zinc-500">· {conference}</span>}
+    </div>
+    {
+      notes && (
+        <div class="text-center text-sm text-zinc-600">
+          {notes.map((note, index, array) => (
+            <span>
+              <sup>{note.symbol}</sup>
+              {note.text}
+              {index < array.length - 1 ? ", " : ""}
+            </span>
+          ))}
+        </div>
+      )
+    }
+    {
+      hasLead && (
+        <div class="w-full rounded-xl border border-teal-200 bg-teal-50/70 px-5 py-4 text-left text-base leading-relaxed text-zinc-900">
+          <slot name="lead" />
+        </div>
+      )
+    }
+    {
+      links && (
+        <nav
+          aria-label="Quick navigation"
+          class="not-prose mt-1 flex flex-row flex-wrap justify-center gap-2"
+        >
+          {links.map((link) => (
+            <a
+              href={resolveHref(link.url)}
+              class:list={[
+                "rounded-full px-4 py-1.5 text-sm font-medium no-underline transition-colors",
+                hasBackground
+                  ? "bg-white text-zinc-800 hover:bg-zinc-200"
+                  : "bg-zinc-800 text-white hover:bg-teal-800",
+              ]}
+            >
+              {link.name}
+            </a>
+          ))}
+        </nav>
+      )
+    }
+  </div>
+</header>

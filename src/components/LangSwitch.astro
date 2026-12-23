@@ -1,0 +1,20 @@
+---
+interface Props {
+  current: "en" | "zh";
+}
+
+const { current } = Astro.props;
+const baseUrl = import.meta.env.BASE_URL;
+const prefix = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
+const enHref = prefix;
+const zhHref = `${prefix}zh/`;
+const navLabel = current === "zh" ? "语言切换" : "Language switcher";
+---
+
+<nav aria-label={navLabel} class="lang-bar not-prose">
+  <span class="font-semibold text-zinc-900">RoboApprentice</span>
+  <div class="lang-pills">
+    <a href={enHref} hreflang="en" aria-current={current === "en" ? "page" : undefined}>English</a>
+    <a href={zhHref} hreflang="zh-CN" aria-current={current === "zh" ? "page" : undefined}>中文解读</a>
+  </div>
+</nav>
