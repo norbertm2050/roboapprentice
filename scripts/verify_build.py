@@ -1351,6 +1351,8 @@ def verify_semantic_payloads(
     for label, md_txt, musts in [
         ("ai-brief.md", txt("ai-brief.md"), ["+6.6 pp", "π₀.₅ + RAS/MCSI", "94.2%", "95% t-confidence", "10-demonstration"]),
         ("ai-brief-zh.md", txt("ai-brief-zh.md"), ["+6.6 个百分点", "π₀.₅ + RAS/MCSI", "94.2%", "95% t", "10 演示"]),
+        ("paper.md", paper_md, ["+6.6 pp", "π₀.₅ + RAS/MCSI", "94.2%", "95% t"]),
+        ("paper-zh.md", paper_zh_md, ["+6.6 个百分点", "π₀.₅ + RAS/MCSI", "94.2%", "95% t"]),
     ]:
         for must in musts:
             if must not in md_txt:
