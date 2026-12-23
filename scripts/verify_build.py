@@ -1,30 +1,35 @@
 #!/usr/bin/env python3
-"""Comprehensive build, asset, semantic, mathematical, numeric, and retrieval verifier for RoboApprentice.
+"""Comprehensive build, binary-asset, semantic, mathematical, numeric, citation, and retrieval verifier for RoboApprentice.
 
-Runs locally and in GitHub Actions CI. Uses an INDEPENDENT manuscript-derived ground truth
-(not `paper-summary.json`) to catch coordinated numerical corruption and verifies:
-- 16 required files, exact IndexNow key body, all local asset refs, OG image, and normal + italic WOFF2 styles
-- Complete visible summary (<div data-speakable="tldr">) within 8 KiB budget AND containing exact disclosed claims
-- Zero nested <p>, zero duplicate IDs, zero raw `**` Markdown leaks, zero `& others` citation leaks
-- All 8 tables: semantic <caption>, EVERY <thead> <th> has scope="col", EVERY <tbody> row key has scope="row"
-- Exact 92/92 numeric table cells AND row labels across ALL 6 representations (EN HTML, ZH HTML, EN MD, ZH MD, llms-full.txt, paper-summary.json) against independent manuscript ground truth
-- Exact 4/4 equations across MathML tokens, data-latex, `.math-plain code`, and Markdown fenced math blocks
-- Exact 8/8 PDF literal symbols & Table 4 paired strings (σj, ρi, γi, Πi, Vold, 88.0/45.0, 82.5/41.3, 74.3/28.6)
-- Exact 9 expected comparison objects (claim, baseline, values, Decimal delta, relativeChangePercent, unit, anchor) in BOTH paper-facts.json and paper-summary.json
-- Exact 24 unique citation @ids + deep-equal ScholarlyArticle (no unsupported publication year/author) + 18/18 HTML/JSON-LD/MD FAQ alignment
-- Exact Highwire/DC/OG/describedby metadata, robots.txt Allow policy, llms.txt metric-baseline integrity, standalone BibTeX fidelity
-- Nearest owning heading for all 6 figures + non-empty alt/figcaption + InnovationGrid badge-after-heading order
-- Built-in asset AND semantic mutation negative self-tests (--self-test)
+Runs locally and in GitHub Actions CI. Uses INDEPENDENT manuscript-derived ground truth
+(never trusting site JSON as truth) and verifies:
+- 16 required files, exact IndexNow key body, all local asset refs, valid binary signatures
+  (WOFF2 header+length+flavor, WebP RIFF/WEBP, AVIF ISO BMFF ftyp, PNG 1200x630 IHDR, SVG XML, valid CSS)
+- Valid sitemap.xml XML structure with exact 2 canonical URLs and 6 reciprocal hreflang alternates
+- Complete visible summary (<div data-speakable="tldr">) within 8 KiB budget AND containing disclosed claims
+- Zero nested <p>, zero duplicate IDs, zero broken internal #fragment links, zero executable <script>,
+  zero raw `**` Markdown leaks, zero `& others` citation leaks
+- Exact self-referencing canonical, reciprocal hreflang, Highwire/DC/OG, rel="describedby", no unsupported pub dates
+- All 8 tables: semantic <caption>, exact column header text & units with scope="col", row keys with scope="row",
+  independent 92/92 numeric cells across 6 representations, 8/8 notation rows, 4/4 related-work rows
+- Exact 4/4 equations: exact normalized MathML text (not loose substrings), data-latex, `.math-plain code`, fenced math
+- Exact 8/8 PDF literals (σj, ρi, γi, Πi, Vold, 88.0/45.0, 82.5/41.3, 74.3/28.6)
+- Independent validation of schemaVersion (1.1), keyStudies (7/7), 9/9 dual-JSON comparisons, no unsupported dates
+- Exact 24/24 independent citation metadata (title, year, author prefix, arXiv ID) + 18/18 HTML/JSON-LD/MD FAQ Q&A parity
+- Bound metric-comparator-admission checks on llms.txt + Acq. denominator + Table 4 single-method detection checks
+- Exact nearest owning heading for all 6 figures + metric/innovation H3 IDs + InnovationGrid badge-after-H3 order
+- Built-in asset AND 57-mutation adversarial self-tests (--self-test: 27 original + 30 extended, with category assertions)
 """
 
 from __future__ import annotations
 
 import argparse
-import copy
 import json
 import os
 import re
+import struct
 import sys
+import xml.etree.ElementTree as ET
 from decimal import Decimal, ROUND_HALF_UP
 from html.parser import HTMLParser
 from urllib.parse import urlparse
@@ -96,27 +101,135 @@ MANUSCRIPT_TABLES: dict[str, list[tuple[str, list[str]]]] = {
     ],
 }
 
-MANUSCRIPT_EQUATIONS: dict[str, dict[str, object]] = {
+EXPECTED_TABLE_HEADERS: dict[str, dict[str, list[str]]] = {
+    "index.html": {
+        "table-notation": ["Symbol", "ASCII / PDF Aliases", "Meaning in RoboApprentice"],
+        "table-1": ["Method", "LIBERO (%) ↑", "LIBERO-Plus (%) ↑"],
+        "table-2": ["Method", "SR (%) ↑", "Rec. (%) ↑", "Acq. ↓"],
+        "table-3": ["Transfer setting", "Full (%) ↑", "No prior (%) ↑", "Fixed lib. (%) ↑"],
+        "table-4": ["Disturbance", "Det. (%) ↑", "Rec. Full (%) ↑", "Rec. No Check (%) ↑", "Task Full (%) ↑", "Task No Check (%) ↑", "Try Full ↓", "Try No Check ↓"],
+        "table-5": ["Update mode", "Success (%) ↑", "Repeat err. (%) ↓", "Retain (%) ↑"],
+        "table-runtime": ["Method", "Inference (s) ↓", "Execution (s) ↓", "Physical attempts ↓"],
+        "table-related-work": ["Research direction", "Representative works cited", "Mechanism described in manuscript", "RoboApprentice design"],
+    },
+    "zh/index.html": {
+        "table-notation": ["符号", "ASCII / PDF 别名", "在 RoboApprentice 中的含义"],
+        "table-1": ["方法", "LIBERO (%) ↑", "LIBERO-Plus (%) ↑"],
+        "table-2": ["方法", "SR (%) ↑", "Rec. (%) ↑", "Acq. ↓"],
+        "table-3": ["迁移设定", "完整框架 Full (%) ↑", "无先验 No prior (%) ↑", "固定库 Fixed lib. (%) ↑"],
+        "table-4": ["扰动类型", "检出率 Det. (%) ↑", "恢复率 Full (%) ↑", "恢复率 No Check (%) ↑", "任务成功率 Full (%) ↑", "任务成功率 No Check (%) ↑", "恢复尝试 Full ↓", "恢复尝试 No Check ↓"],
+        "table-5": ["更新模式", "新任务成功率 (%) ↑", "重复错误率 (%) ↓", "旧任务保持率 (%) ↑"],
+        "table-runtime": ["方法", "推理耗时 (s) ↓", "物理执行耗时 (s) ↓", "物理尝试次数 ↓"],
+        "table-related-work": ["研究方向", "论文引用代表工作", "论文所述核心机制", "RoboApprentice 对应设计"],
+    },
+}
+
+MANUSCRIPT_NOTATION: list[tuple[str, list[str]]] = [
+    ("q, ot, D", ["q", "o_t", "ot", "D"]),
+    ("B, M", ["B", "M", "Skill Library", "Experience Memory"]),
+    ("σj", ["sigma_j", "σj", "u_j", "r_j^-", "r_j^+", "pred(j)"]),
+    ("bi", ["b_i", "g_i", "S_i", "rho_i", "ρi", "gamma_i", "γi", "Pi_i", "Πi", "v_i", "R_i"]),
+    ("π ∈ Πi", ["pi in Pi_i", "pi"]),
+    ("pk, vi, (y, η)", ["p_k", "v_i", "y", "eta", "pass", "fail", "inconclusive"]),
+    ("b'i, ΔSi, Δρi, Δvi", ["b'_i", "Delta S_i", "Delta rho_i", "Delta v_i", "Edit"]),
+    ("V, Vold", ["V", "V_old", "Vold"]),
+]
+
+EXPECTED_RELATED_WORK_DIRECTIONS: dict[str, list[str]] = {
+    "en": [
+        "Language-guided tool & program manipulation",
+        "Generalist visuomotor & hierarchical policies",
+        "Failure detection & execution verification",
+        "Skill acquisition & persistent agent memory",
+    ],
+    "zh": [
+        "语言引导工具与程序化操作",
+        "通用视觉-语言-动作与层级策略",
+        "失败检测与执行核验",
+        "技能获取与持久化智能体记忆",
+    ],
+}
+
+FORBIDDEN_GLOBAL_PHRASES = [
+    "only harness",
+    "attempts per task (acq",
+    "acquisition attempts per task",
+    "每任务获取尝试",
+    "论文写作期间仅使用 openai codex",
+]
+
+FORBIDDEN_RELATED_WORK_LABELS = [
+    "single policy",
+    "weight retraining",
+    "binary / offline",
+    "unverified scripts",
+    "unvalidated append",
+]
+
+MANUSCRIPT_EQUATIONS: dict[str, dict[str, str]] = {
     "eq-1": {
         "latex": r"\sigma_j = \langle u_j, r_j^-, r_j^+, \operatorname{pred}(j) \rangle",
         "plain": "sigma_j = <u_j, r_j^-, r_j^+, pred(j)>",
-        "mathml_tokens": ["σ", "pred"],
+        "mathml_exact": "σj=⟨uj,rj−,rj+,pred(j)⟩(1)",
     },
     "eq-2": {
         "latex": r"b_i = \langle g_i, \mathcal{S}_i, \rho_i, \gamma_i, \Pi_i, v_i, \mathcal{R}_i \rangle",
         "plain": "b_i = <g_i, S_i, rho_i, gamma_i, Pi_i, v_i, R_i>",
-        "mathml_tokens": ["b", "ρ", "γ", "Π"],
+        "mathml_exact": "bi=⟨gi,Si,ρi,γi,Πi,vi,Ri⟩(2)",
     },
     "eq-3": {
         "latex": r"v_i = \begin{cases} \text{fail}, & \text{some } p_k \text{ is contradicted,} \\ \text{pass}, & \text{every } p_k \text{ is supported,} \\ \text{inconclusive}, & \text{otherwise.} \end{cases}",
         "plain": "v_i = fail if some p_k is contradicted; pass if every p_k is supported; inconclusive otherwise",
-        "mathml_tokens": ["fail", "pass", "inconclusive"],
+        "mathml_exact": "vi={fail,some pk is contradicted,pass,every pk is supported,inconclusive,otherwise.(3)",
     },
     "eq-4": {
         "latex": r"b'_i = \operatorname{Edit}(b_i, \Delta \mathcal{S}_i, \Delta \rho_i, \Delta v_i)",
         "plain": "b'_i = Edit(b_i, Delta S_i, Delta rho_i, Delta v_i)",
-        "mathml_tokens": ["Edit", "Δ", "ρ"],
+        "mathml_exact": "bi′=Edit(bi,ΔSi,Δρi,Δvi)(4)",
     },
+}
+
+MANUSCRIPT_KEY_STUDIES = {
+    "visualDecomposition": {
+        "demos": 10,
+        "recoveredSemanticStages": "40/40",
+        "recoveredAcquisitionReleaseEffects": "20/20",
+    },
+    "reloadPersistence": {
+        "executableAfterReloadPercent": 100.0,
+        "pilotRelatedTaskCompletion": {"before": "0/6", "after": "4/6"},
+    },
+    "skillGrowth4To20Blocks": {
+        "roboApprenticeStartPercent": 61.6,
+        "roboApprenticeEndPercent": 88.4,
+        "appendOnlyEndPercent": 80.0,
+        "immutableFourBlockControlNote": "stalls near 61.6%",
+        "table2FixedLibraryPercent": 61.8,
+    },
+    "demoEfficiencyPerTaskFamily": {
+        "zeroDemos": {"srPercent": 69.4, "attemptsPerAcquisition": 8.3},
+        "threeDemos": {"srPercent": 87.8, "attemptsPerAcquisition": 3.2},
+        "tenDemosApproachSrPercent": 91.8,
+    },
+    "executorPortabilitySharedTasks": {
+        "minSrPercent": 80.6,
+        "maxSrPercent": 91.4,
+        "backends": ["geometric planner", "VLA policy", "visual servoing"],
+        "revalidationCaveat": "Brief validation pass keeps stored verifiers calibrated after perception, camera calibration, or controller updates.",
+    },
+    "fixedLibraryStepwiseRevision": {
+        "initialSrPercent": 72.4,
+        "reviseStrategySrPercent": 83.8,
+        "finalSrPercent": 87.8,
+        "oldTaskRetentionPercent": 94.0,
+        "scopeErrorPercent": {"initial": 17.6, "afterNarrowScope": 9.4, "final": 8.2},
+        "falsePassPercent": {"initial": 18.4, "final": 3.8},
+    },
+    "qualitativeRollouts": [
+        "Object-00 (Can into basket, recording timestamps)",
+        "Spatial-00 (Bowl onto plate, recording timestamps)",
+        "Spatial-09 (Closed-loop empty-lift recovery)",
+    ],
 }
 
 EXPECTED_COMPARISONS = [
@@ -126,36 +239,52 @@ EXPECTED_COMPARISONS = [
     ("unseenTaskSuccessRate", "Fixed library", Decimal("61.8"), Decimal("88.4"), Decimal("26.6"), "pp", None, "#table-2"),
     ("attemptsPerAcquisition", "No expert prior (0 demos)", Decimal("8.3"), Decimal("3.2"), Decimal("-5.1"), "attempts", Decimal("-61.4"), "#fig-5"),
     ("jointShiftTransferSR", "Fixed library", Decimal("49.8"), Decimal("80.6"), Decimal("30.8"), "pp", None, "#table-3"),
-    ("pooledDisturbanceRecoveryRate", "No Check", Decimal("39.2"), Decimal("82.4"), Decimal("43.2"), "pp", None, "#table-4"),
+    ("pooledDisturbanceRecoveryRate", "No Check", Decimal("39.2"), Decimal("82.4"), Decimal("43.2"), "pp", None, "#failure-detection-recovery"),
     ("repeatedErrorRate", "Write only", Decimal("22.4"), Decimal("7.8"), Decimal("-14.6"), "pp", Decimal("-65.2"), "#table-5"),
     ("inferenceLatencyS", "Direct planning", Decimal("78.5"), Decimal("45.7"), Decimal("-32.8"), "s", Decimal("-41.8"), "#table-runtime"),
 ]
 
-EXPECTED_CITATION_KEYS = {
-    "liu2023libero",
-    "fei2025liberoplus",
-    "kim2025openvlaoft",
-    "wu2026vlanext",
-    "internrobotics2026internvla",
-    "liang2022cap",
-    "huang2023voxposer",
-    "huang2024rekep",
-    "suris2023vipergpt",
-    "black2024pi0",
-    "kim2024openvla",
-    "belkhale2024rth",
-    "huang2022innermonologue",
-    "rana2023sayplan",
-    "zhou2025codeasmonitor",
-    "xia2025phoenix",
-    "chi2025instructflow",
-    "panagopoulou2025viunit",
-    "shinn2023reflexion",
-    "wang2024voyager",
-    "wang2026skillmemo",
-    "lu2026aspire",
-    "zhang2026skillcomp",
-    "wang2026pyruareal",
+# Independent manuscript-derived ground truth for all 24 cited works
+MANUSCRIPT_CITATIONS: dict[str, tuple[str, int, str, str | None]] = {
+    "liu2023libero": ("LIBERO: Benchmarking knowledge transfer for lifelong robot learning", 2023, "Bo Liu", None),
+    "fei2025liberoplus": ("LIBERO-Plus: In-depth robustness analysis of vision-language-action models", 2025, "Senyu Fei", "arXiv:2510.13626"),
+    "kim2025openvlaoft": ("Fine-tuning vision-language-action models: Optimizing speed and success", 2025, "Moo Jin Kim", "arXiv:2502.19645"),
+    "wu2026vlanext": ("VLANeXt: Recipes for building strong VLA models", 2026, "Xiao-Ming Wu", "arXiv:2602.18532"),
+    "internrobotics2026internvla": ("InternVLA-A1.5-Libero: Model card and benchmark results", 2026, "InternRobotics", None),
+    "liang2022cap": ("Code as policies: Language model programs for embodied control", 2022, "Jacky Liang", None),
+    "huang2023voxposer": ("VoxPoser: Composable 3d value maps for robotic manipulation with language models", 2023, "Wenlong Huang", None),
+    "huang2024rekep": ("ReKep: Spatio-temporal reasoning of relational keypoint constraints for robotic manipulation", 2024, "Wenlong Huang", None),
+    "suris2023vipergpt": ("ViperGPT: Visual inference via python execution for reasoning", 2023, "Dídac Surís", None),
+    "black2024pi0": ("π₀: A vision-language-action flow model for general robot control", 2024, "Kevin Black", None),
+    "kim2024openvla": ("OpenVLA: An open-source vision-language-action model", 2024, "Moo Jin Kim", None),
+    "belkhale2024rth": ("RT-H: Action hierarchies using language", 2024, "Suneel Belkhale", None),
+    "huang2022innermonologue": ("Inner monologue: Embodied reasoning through planning with language models", 2022, "Wenlong Huang", None),
+    "rana2023sayplan": ("SayPlan: Grounding large language models using 3D scene graphs for scalable robot task planning", 2023, "Krishan Rana", None),
+    "zhou2025codeasmonitor": ("Code-as-monitor: Constraint-aware visual programming for reactive and proactive robotic failure detection", 2025, "Enshen Zhou", None),
+    "xia2025phoenix": ("Phoenix: A motion-based self-reflection framework for fine-grained robotic action correction", 2025, "Wenke Xia", None),
+    "chi2025instructflow": ("InstructFlow: Adaptive symbolic constraint-guided code generation for long-horizon planning", 2025, "Haotian Chi", None),
+    "panagopoulou2025viunit": ("ViUniT: Visual unit tests for more robust visual programming", 2025, "Artemis Panagopoulou", None),
+    "shinn2023reflexion": ("Reflexion: Language agents with verbal reinforcement learning", 2023, "Noah Shinn", None),
+    "wang2024voyager": ("Voyager: An open-ended embodied agent with large language models", 2024, "Guanzhi Wang", None),
+    "wang2026skillmemo": ("SkillMemo: Expert-guided skill memory for compositional embodied manipulation", 2026, "Changyuan Wang", None),
+    "lu2026aspire": ("ASPIRE: Agentic skills discovery for robotics", 2026, "Runyu Lu", None),
+    "zhang2026skillcomp": ("Learning new tasks via reusable skills: Skill-compositional experts for embodied continual learning", 2026, "Shuaike Zhang", None),
+    "wang2026pyruareal": ("Pyrua-real: Robot exploration and adaptive learning through rsi in the real world", 2026, "Qiang Wang", "arXiv:2611.06768"),
+}
+
+EXPECTED_METRIC_IDS = {
+    "metric-libero",
+    "metric-libero-plus",
+    "metric-skill-growth",
+    "metric-recovery",
+    "metric-repeated-errors",
+    "metric-runtime",
+}
+EXPECTED_INNOVATION_IDS = {
+    "innovation-contracts",
+    "innovation-demos",
+    "innovation-check",
+    "innovation-evolution",
 }
 
 EXPECTED_BIBTEX = """@misc{roboapprentice,
@@ -201,6 +330,49 @@ def parse_font_faces(text: str, origin: str = DEFAULT_ORIGIN) -> dict[str, set[s
     return styles
 
 
+def validate_asset_bytes(rel: str, data: bytes) -> str | None:
+    """Zero-dependency strict binary/text format validation for WOFF2, PNG, SVG, WebP, AVIF, and CSS."""
+    if rel.endswith(".woff2"):
+        if len(data) < 48 or data[:4] != b"wOF2":
+            return f"asset-binary-invalid ({rel}): invalid WOFF2 magic header"
+        flavor, length, num_tables = struct.unpack(">IIH", data[4:14])
+        if flavor not in (0x00010000, 0x4F54544F) or length != len(data) or num_tables == 0:
+            return f"asset-binary-invalid ({rel}): corrupted WOFF2 header (flavor={hex(flavor)}, length={length}, actual={len(data)}, tables={num_tables})"
+    elif rel.endswith(".png"):
+        if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+            return f"asset-binary-invalid ({rel}): invalid PNG header"
+        if rel == "og-image.png":
+            w, h = struct.unpack(">II", data[16:24])
+            if (w, h) != (1200, 630):
+                return f"asset-binary-invalid ({rel}): expected 1200x630 PNG, got {w}x{h}"
+    elif rel.endswith(".webp"):
+        if len(data) < 16 or data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+            return f"asset-binary-invalid ({rel}): invalid WebP RIFF/WEBP header"
+        riff_sz = struct.unpack("<I", data[4:8])[0]
+        if riff_sz + 8 != len(data):
+            return f"asset-binary-invalid ({rel}): truncated WebP payload"
+    elif rel.endswith(".avif"):
+        if len(data) < 32 or data[4:8] != b"ftyp" or not any(b in data[:32] for b in (b"avif", b"avis", b"mif1")):
+            return f"asset-binary-invalid ({rel}): invalid AVIF ISO BMFF ftyp header"
+    elif rel.endswith(".svg"):
+        try:
+            root = ET.fromstring(data.decode("utf-8"))
+        except Exception as exc:
+            return f"asset-binary-invalid ({rel}): invalid SVG XML ({exc})"
+        if not root.tag.endswith("svg"):
+            return f"asset-binary-invalid ({rel}): root XML tag is {root.tag}, not svg"
+    elif rel.endswith(".css"):
+        try:
+            s = data.decode("utf-8")
+        except UnicodeDecodeError:
+            return f"asset-binary-invalid ({rel}): non-UTF-8 CSS"
+        if "{" not in s or "}" not in s or ":" not in s or s.count("{") != s.count("}"):
+            return f"asset-binary-invalid ({rel}): malformed CSS brace/rule structure"
+        if ".math-plain" not in s and "--" not in s:
+            return f"asset-binary-invalid ({rel}): CSS missing expected project rules"
+    return None
+
+
 def collect_referenced_local_assets(
     dist_dir: str,
     html_files: list[str],
@@ -211,7 +383,6 @@ def collect_referenced_local_assets(
     font_paths: list[str] = []
     font_styles: dict[str, set[str]] = {}
     og_paths: list[str] = []
-
     css_url_re = re.compile(r"url\(\s*['\"]?([^'\")]+)['\"]?\s*\)")
 
     for html_rel in html_files:
@@ -223,11 +394,10 @@ def collect_referenced_local_assets(
         for ss in re.findall(r'srcset="([^"]+)"', html):
             for part in ss.split(","):
                 tok = part.strip().split()
-                if not tok:
-                    continue
-                norm = normalize_local_path(tok[0], origin)
-                if norm:
-                    refs.append((html_rel, norm))
+                if tok:
+                    norm = normalize_local_path(tok[0], origin)
+                    if norm:
+                        refs.append((html_rel, norm))
         for u in css_url_re.findall(html):
             norm = normalize_local_path(u, origin)
             if norm:
@@ -288,9 +458,7 @@ def check_manifest_assets(
             errors.append(f"Missing og:image file: {og}")
     if require_fonts:
         if len(font_paths) < 2:
-            errors.append(
-                f"Expected >=2 font URLs (normal + italic), found {len(font_paths)}: {font_paths}"
-            )
+            errors.append(f"Expected >=2 font URLs (normal + italic), found {len(font_paths)}: {font_paths}")
         normal_fonts = font_styles.get("normal", set())
         italic_fonts = font_styles.get("italic", set())
         if not normal_fonts:
@@ -306,13 +474,16 @@ def check_manifest_assets(
 
 
 class RoboApprenticeHtmlInspector(HTMLParser):
-    """Deep standards-based HTML inspector covering DOM, meta, tables, equations, figures, FAQs, refs."""
+    """Deep standards-based HTML inspector covering DOM, links, scripts, meta, tables, equations, figures, FAQs, refs."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.p_depth = 0
         self.nested_p_errors: list[str] = []
         self.ids: list[str] = []
+        self.heading_ids: dict[str, str] = {}
+        self.internal_hrefs: list[str] = []
+        self.executable_scripts: list[str] = []
         self.speakable_texts: dict[str, list[str]] = {}
         self._speakable_stack: list[str | None] = []
         self._tag_stack: list[str] = []
@@ -322,53 +493,46 @@ class RoboApprenticeHtmlInspector(HTMLParser):
         self.visible_text_chunks: list[str] = []
         self._skip_text_depth = 0
 
-        # Heading & figure ownership
         self._last_heading_id: str | None = None
         self.figure_owners: dict[str, str | None] = {}
         self.figures: dict[str, dict[str, str]] = {}
         self._cur_fig_id: str | None = None
         self._in_figcaption = False
 
-        # Tables
         self._cur_table_id: str | None = None
         self._in_thead = False
         self._in_tbody = False
+        self._in_caption = False
         self._cur_row: list[dict[str, str]] | None = None
         self._cur_cell: dict[str, str] | None = None
         self.tables_head: dict[str, list[dict[str, str]]] = {}
         self.tables_body: dict[str, list[list[dict[str, str]]]] = {}
-        self.table_captions: set[str] = set()
+        self.table_captions: dict[str, str] = {}
 
-        # Equations
         self.math_blocks: dict[str, dict[str, object]] = {}
         self._cur_eq_id: str | None = None
         self._in_math = False
         self._in_math_plain = False
         self._in_math_plain_code = False
 
-        # FAQs
         self._cur_faq_id: str | None = None
         self._in_faq_h3 = False
         self._in_faq_p = False
         self.faqs: dict[str, dict[str, str]] = {}
 
-        # Innovation cards ordering (h3 must appear before badge span)
         self._cur_innov_id: str | None = None
         self.innov_order: dict[str, list[str]] = {}
 
-        # JSON-LD
         self.jsonld_blocks: list[str] = []
         self._in_jsonld = False
         self._jsonld_buf: list[str] = []
 
-        # Reference group headings & bib IDs
         self._in_refs = False
         self._in_ref_h3 = False
         self._ref_h3_buf: list[str] = []
         self.ref_group_headings: list[str] = []
         self.bib_ids: set[str] = set()
 
-        # Embedded BibTeX code block
         self._in_bibtex_code = False
         self.bibtex_blocks: list[str] = []
         self._bibtex_buf: list[str] = []
@@ -379,6 +543,17 @@ class RoboApprenticeHtmlInspector(HTMLParser):
         if tag in ("script", "style"):
             self._skip_text_depth += 1
 
+        if tag == "script":
+            stype = (attrs.get("type") or "").strip().lower()
+            if stype == "application/ld+json":
+                self._in_jsonld = True
+                self._jsonld_buf = []
+            else:
+                self.executable_scripts.append(f"executable-script (type={stype!r}, src={attrs.get('src')!r})")
+
+        if any(k.lower().startswith("on") for k in attrs):
+            self.executable_scripts.append(f"inline-event-handler on <{tag}>")
+
         if tag == "meta":
             if attrs.get("name") and attrs.get("content") is not None:
                 self.meta_by_name.setdefault(attrs["name"], []).append(attrs["content"] or "")
@@ -386,12 +561,17 @@ class RoboApprenticeHtmlInspector(HTMLParser):
                 self.meta_by_prop.setdefault(attrs["property"], []).append(attrs["content"] or "")
         if tag == "link":
             self.links.append({k: v or "" for k, v in attrs.items()})
+        if tag == "a":
+            href = (attrs.get("href") or "").strip()
+            if href.startswith("#") and len(href) > 1:
+                self.internal_hrefs.append(href[1:])
 
         el_id = attrs.get("id")
         if el_id:
             self.ids.append(el_id)
             if tag in ("h1", "h2", "h3"):
                 self._last_heading_id = el_id
+                self.heading_ids[el_id] = tag
             if el_id.startswith("bib-"):
                 self.bib_ids.add(el_id)
 
@@ -405,7 +585,6 @@ class RoboApprenticeHtmlInspector(HTMLParser):
         if sp:
             self.speakable_texts.setdefault(sp, [])
 
-        # Figures
         if tag == "figure" and el_id:
             self._cur_fig_id = el_id
             self.figure_owners[el_id] = self._last_heading_id
@@ -415,14 +594,13 @@ class RoboApprenticeHtmlInspector(HTMLParser):
         if self._cur_fig_id and tag == "figcaption":
             self._in_figcaption = True
 
-        # Innovation cards
-        if tag == "li" and el_id and el_id.startswith("innovation-"):
-            self._cur_innov_id = el_id
-            self.innov_order[el_id] = []
+        card_id = attrs.get("data-card-id") or (el_id if (el_id and el_id.startswith("innovation-")) else None)
+        if tag == "li" and card_id and card_id.startswith("innovation-"):
+            self._cur_innov_id = card_id
+            self.innov_order[card_id] = []
         if self._cur_innov_id and tag in ("h3", "span"):
             self.innov_order[self._cur_innov_id].append(tag)
 
-        # FAQs
         if tag == "section" and el_id and el_id.startswith("faq-"):
             self._cur_faq_id = el_id
             self.faqs[el_id] = {"q": "", "a": ""}
@@ -431,13 +609,13 @@ class RoboApprenticeHtmlInspector(HTMLParser):
         if self._cur_faq_id and tag == "p":
             self._in_faq_p = True
 
-        # Tables
         if tag == "table" and el_id:
             self._cur_table_id = el_id
             self.tables_head.setdefault(el_id, [])
             self.tables_body.setdefault(el_id, [])
         if self._cur_table_id and tag == "caption":
-            self.table_captions.add(self._cur_table_id)
+            self._in_caption = True
+            self.table_captions[self._cur_table_id] = ""
         if self._cur_table_id and tag == "thead":
             self._in_thead = True
         if self._in_thead and tag == "th":
@@ -449,7 +627,6 @@ class RoboApprenticeHtmlInspector(HTMLParser):
         if self._cur_row is not None and tag in ("th", "td"):
             self._cur_cell = {"tag": tag, "scope": attrs.get("scope") or "", "text": ""}
 
-        # Equations
         if tag == "div" and el_id and re.fullmatch(r"eq-\d+", el_id):
             self._cur_eq_id = el_id
             self.math_blocks[el_id] = {
@@ -469,21 +646,15 @@ class RoboApprenticeHtmlInspector(HTMLParser):
             self._in_math_plain_code = True
             self.math_blocks[self._cur_eq_id]["plain_code"] = True
 
-        # BibTeX code block
         if tag == "code" and "language-bibtex" in (attrs.get("class") or "").split():
             self._in_bibtex_code = True
             self._bibtex_buf = []
 
-        # Refs
         if tag == "div" and el_id == "refs":
             self._in_refs = True
         if self._in_refs and tag == "h3":
             self._in_ref_h3 = True
             self._ref_h3_buf = []
-
-        if tag == "script" and attrs.get("type") == "application/ld+json":
-            self._in_jsonld = True
-            self._jsonld_buf = []
 
     def handle_endtag(self, tag: str) -> None:
         if tag in ("script", "style") and self._skip_text_depth > 0:
@@ -513,6 +684,10 @@ class RoboApprenticeHtmlInspector(HTMLParser):
             self.faqs[self._cur_faq_id]["a"] = " ".join(self.faqs[self._cur_faq_id]["a"].split())
             self._cur_faq_id = None
 
+        if tag == "caption" and self._in_caption:
+            self._in_caption = False
+            if self._cur_table_id:
+                self.table_captions[self._cur_table_id] = " ".join(self.table_captions[self._cur_table_id].split())
         if self._in_thead and tag == "thead":
             self._in_thead = False
         if self._cur_cell is not None and tag in ("th", "td"):
@@ -564,6 +739,8 @@ class RoboApprenticeHtmlInspector(HTMLParser):
             self.faqs[self._cur_faq_id]["q"] += data
         if self._in_faq_p and self._cur_faq_id:
             self.faqs[self._cur_faq_id]["a"] += data
+        if self._in_caption and self._cur_table_id:
+            self.table_captions[self._cur_table_id] += data
         if self._in_thead and self._cur_table_id and self.tables_head[self._cur_table_id]:
             self.tables_head[self._cur_table_id][-1]["text"] += data
         if self._cur_cell is not None:
@@ -614,10 +791,10 @@ def extract_json_tables(summary: dict) -> dict[str, list[tuple[str, list[str]]]]
     }
 
 
-def extract_md_table_rows(md_text: str, heading_pattern: str) -> list[list[str]]:
+def extract_md_table_with_header(md_text: str, heading_pattern: str) -> tuple[list[str], list[list[str]]]:
     m = re.search(heading_pattern, md_text)
     if not m:
-        return []
+        return [], []
     sub = md_text[m.end() :]
     rows: list[list[str]] = []
     in_table = False
@@ -631,7 +808,9 @@ def extract_md_table_rows(md_text: str, heading_pattern: str) -> list[list[str]]
             rows.append(cells)
         elif in_table:
             break
-    return rows[1:] if len(rows) > 1 else []
+    if not rows:
+        return [], []
+    return rows[0], rows[1:]
 
 
 def extract_md_faqs(md_text: str) -> list[tuple[str, str]]:
@@ -639,6 +818,42 @@ def extract_md_faqs(md_text: str) -> list[tuple[str, str]]:
     for m in re.finditer(r"^### Q[:：]\s*(.+?)\n\n(.+?)(?=\n\n### |\n\n---|\Z)", md_text, flags=re.M | re.S):
         faqs.append((m.group(1).strip(), " ".join(m.group(2).split())))
     return faqs
+
+
+def verify_sitemap_xml(xml_bytes: bytes, origin: str) -> list[str]:
+    errors: list[str] = []
+    ns_s = "http://www.sitemaps.org/schemas/sitemap/0.9"
+    ns_x = "http://www.w3.org/1999/xhtml"
+    try:
+        root = ET.fromstring(xml_bytes.decode("utf-8"))
+    except Exception as exc:
+        return [f"sitemap-invalid: XML parse error ({exc})"]
+    if root.tag != f"{{{ns_s}}}urlset":
+        return [f"sitemap-invalid: unexpected root tag {root.tag}"]
+    urls = root.findall(f"{{{ns_s}}}url")
+    expected_locs = {f"{origin}/", f"{origin}/zh/"}
+    got_locs: set[str] = set()
+    for u in urls:
+        loc_el = u.find(f"{{{ns_s}}}loc")
+        if loc_el is None or not loc_el.text:
+            errors.append("sitemap-invalid: missing <loc>")
+            continue
+        got_locs.add(loc_el.text.strip())
+        alts = {
+            (el.attrib.get("hreflang", ""), el.attrib.get("href", ""))
+            for el in u.findall(f"{{{ns_x}}}link")
+            if el.attrib.get("rel") == "alternate"
+        }
+        exp_alts = {
+            ("en", f"{origin}/"),
+            ("zh-CN", f"{origin}/zh/"),
+            ("x-default", f"{origin}/"),
+        }
+        if alts != exp_alts:
+            errors.append(f"sitemap-invalid: wrong hreflang alternates for {loc_el.text}: {alts}")
+    if got_locs != expected_locs:
+        errors.append(f"sitemap-invalid: expected locs {expected_locs}, got {got_locs}")
+    return errors
 
 
 def verify_comparisons_contract(
@@ -649,34 +864,34 @@ def verify_comparisons_contract(
 ) -> list[str]:
     errors: list[str] = []
     if len(comps) != len(EXPECTED_COMPARISONS):
-        errors.append(f"{label}: expected {len(EXPECTED_COMPARISONS)} evidenceComparisons, got {len(comps)}")
+        errors.append(f"comparison-contract ({label}): expected {len(EXPECTED_COMPARISONS)} evidenceComparisons, got {len(comps)}")
         return errors
 
     for idx, (exp_metric, exp_base_name, exp_base, exp_ours, exp_delta, exp_unit, exp_rel, exp_frag) in enumerate(EXPECTED_COMPARISONS):
         c = comps[idx]
         if c.get("metric") != exp_metric:
-            errors.append(f"{label}[{idx}]: metric={c.get('metric')!r}, expected {exp_metric!r}")
+            errors.append(f"comparison-contract ({label}[{idx}]): metric={c.get('metric')!r}, expected {exp_metric!r}")
         if c.get("baselineName") != exp_base_name:
-            errors.append(f"{label}[{idx}]: baselineName={c.get('baselineName')!r}, expected {exp_base_name!r}")
+            errors.append(f"comparison-contract ({label}[{idx}]): baselineName={c.get('baselineName')!r}, expected {exp_base_name!r}")
         if Decimal(str(c.get("baselineValue"))) != exp_base:
-            errors.append(f"{label}[{idx}]: baselineValue={c.get('baselineValue')}, expected {exp_base}")
+            errors.append(f"comparison-contract ({label}[{idx}]): baselineValue={c.get('baselineValue')}, expected {exp_base}")
         if Decimal(str(c.get("roboApprenticeValue"))) != exp_ours:
-            errors.append(f"{label}[{idx}]: roboApprenticeValue={c.get('roboApprenticeValue')}, expected {exp_ours}")
+            errors.append(f"comparison-contract ({label}[{idx}]): roboApprenticeValue={c.get('roboApprenticeValue')}, expected {exp_ours}")
         actual_delta = Decimal(str(c.get("delta")))
         if actual_delta != exp_delta or actual_delta != round1(exp_ours - exp_base):
-            errors.append(f"{label}[{idx}]: delta={actual_delta}, expected {exp_delta}")
+            errors.append(f"comparison-contract ({label}[{idx}]): delta={actual_delta}, expected {exp_delta}")
         if c.get("unit") != exp_unit:
-            errors.append(f"{label}[{idx}]: unit={c.get('unit')!r}, expected {exp_unit!r}")
+            errors.append(f"comparison-contract ({label}[{idx}]): unit={c.get('unit')!r}, expected {exp_unit!r}")
         if exp_rel is not None:
             got_rel = c.get("relativeChangePercent")
             calc_rel = round1(((exp_ours - exp_base) / exp_base) * Decimal("100"))
             if got_rel is None or Decimal(str(got_rel)) != exp_rel or Decimal(str(got_rel)) != calc_rel:
-                errors.append(f"{label}[{idx}]: relativeChangePercent={got_rel}, expected {exp_rel}")
+                errors.append(f"comparison-contract ({label}[{idx}]): relativeChangePercent={got_rel}, expected {exp_rel}")
         exp_anchor = f"{origin}/{exp_frag}"
         if c.get("anchor") != exp_anchor:
-            errors.append(f"{label}[{idx}]: anchor={c.get('anchor')!r}, expected {exp_anchor!r}")
+            errors.append(f"comparison-contract ({label}[{idx}]): anchor={c.get('anchor')!r}, expected {exp_anchor!r}")
         if exp_frag.lstrip("#") not in valid_html_ids:
-            errors.append(f"{label}[{idx}]: anchor target {exp_frag} missing from HTML IDs")
+            errors.append(f"comparison-contract ({label}[{idx}]): anchor target {exp_frag} missing from HTML IDs")
     return errors
 
 
@@ -685,161 +900,212 @@ def verify_semantic_payloads(
     origin: str,
     require_fonts: bool,
 ) -> list[str]:
-    """Pure in-memory semantic verifier supporting both real dist/ verification and mutation self-tests."""
+    """Pure in-memory semantic + binary verifier supporting both real dist/ verification and 57 mutation self-tests."""
     errors: list[str] = []
 
     def txt(rel: str) -> str:
         return files[rel].decode("utf-8")
 
+    # 0. Binary format validation for any included binary/CSS assets
+    for rel, raw in files.items():
+        if rel.endswith((".woff2", ".png", ".webp", ".avif", ".svg", ".css")):
+            berr = validate_asset_bytes(rel, raw)
+            if berr:
+                errors.append(berr)
+
     # 1. IndexNow key body exact match
     if txt(f"{INDEXNOW_KEY}.txt").strip() != INDEXNOW_KEY:
-        errors.append("IndexNow key file content does not match expected key")
+        errors.append("indexnow-key: file content does not match expected key")
 
     # 2. Standalone BibTeX exact match (no unsupported year / @inproceedings)
     bib_raw = txt("roboapprentice.bib").strip()
     if bib_raw != EXPECTED_BIBTEX:
-        errors.append(f"roboapprentice.bib content mismatch:\n  got: {bib_raw!r}")
+        errors.append(f"bibtex-mismatch: roboapprentice.bib content mismatch: {bib_raw!r}")
     if "@inproceedings" in bib_raw or "year" in bib_raw.lower():
-        errors.append("roboapprentice.bib contains unsupported proceedings or year metadata")
+        errors.append("bibtex-mismatch: roboapprentice.bib contains unsupported proceedings or year metadata")
 
-    # 3. robots.txt open crawler policy
+    # 3. robots.txt & sitemap.xml validation
     robots = txt("robots.txt")
     ua_count = len(re.findall(r"(?m)^User-agent:\s*\S+", robots))
     allow_count = len(re.findall(r"(?m)^Allow:\s*/\s*$", robots))
     if ua_count < 19 or allow_count < ua_count:
-        errors.append(f"robots.txt incomplete allow rules: {allow_count}/{ua_count}")
+        errors.append(f"robots-policy: incomplete allow rules: {allow_count}/{ua_count}")
     if re.search(r"(?im)^Disallow:\s*\S+", robots):
-        errors.append("robots.txt contains non-empty Disallow rule")
+        errors.append("robots-policy: contains non-empty Disallow rule")
     if f"Sitemap: {origin}/sitemap.xml" not in robots:
-        errors.append("robots.txt missing canonical Sitemap URL")
+        errors.append("robots-policy: missing canonical Sitemap URL")
+    errors.extend(verify_sitemap_xml(files["sitemap.xml"], origin))
 
-    # 4. Byte budgets & JSON load
+    # 4. Byte budgets & independent JSON validation
     facts_bytes = len(files["paper-facts.json"])
     paper_md_bytes = len(files["paper.md"])
     paper_zh_md_bytes = len(files["paper-zh.md"])
     if facts_bytes > 8192:
-        errors.append(f"paper-facts.json exceeds 8 KiB: {facts_bytes} B")
+        errors.append(f"byte-budget: paper-facts.json exceeds 8 KiB ({facts_bytes} B)")
     if paper_md_bytes > 32768:
-        errors.append(f"paper.md exceeds 32 KiB: {paper_md_bytes} B")
+        errors.append(f"byte-budget: paper.md exceeds 32 KiB ({paper_md_bytes} B)")
     if paper_zh_md_bytes > 32768:
-        errors.append(f"paper-zh.md exceeds 32 KiB: {paper_zh_md_bytes} B")
+        errors.append(f"byte-budget: paper-zh.md exceeds 32 KiB ({paper_zh_md_bytes} B)")
 
     facts = json.loads(txt("paper-facts.json"))
     summary = json.loads(txt("paper-summary.json"))
 
-    if "manuscriptYear" in facts or "manuscriptYear" in summary.get("paper", {}):
-        errors.append("JSON exports still contain unsupported manuscriptYear field")
-    if facts.get("keyStudies") != summary.get("paper", {}).get("keyStudies"):
-        errors.append("paper-facts.json keyStudies diverges from paper-summary.json")
+    if facts.get("schemaVersion") != "1.1" or summary.get("schemaVersion") != "1.1":
+        errors.append(f"json-schema: expected schemaVersion '1.1', got facts={facts.get('schemaVersion')!r}, summary={summary.get('schemaVersion')!r}")
+    for forbidden_key in ("manuscriptYear", "datePublished"):
+        if forbidden_key in facts or forbidden_key in summary.get("paper", {}):
+            errors.append(f"json-unsupported-date: JSON exports contain unsupported {forbidden_key} field")
+    if facts.get("keyStudies") != MANUSCRIPT_KEY_STUDIES:
+        errors.append("json-keystudies: paper-facts.json keyStudies diverges from independent manuscript ground truth")
+    if summary.get("paper", {}).get("keyStudies") != MANUSCRIPT_KEY_STUDIES:
+        errors.append("json-keystudies: paper-summary.json keyStudies diverges from independent manuscript ground truth")
     if facts.get("endpoints") != summary.get("endpoints"):
-        errors.append("paper-facts.json endpoints diverges from paper-summary.json")
+        errors.append("json-parity: paper-facts.json endpoints diverges from paper-summary.json")
     if facts.get("evidenceComparisons") != summary.get("paper", {}).get("evidenceComparisons"):
-        errors.append("paper-facts.json evidenceComparisons diverges from paper-summary.json")
+        errors.append("json-parity: paper-facts.json evidenceComparisons diverges from paper-summary.json")
 
-    # 5. Independent manuscript-grounded 92/92 check on paper-summary.json
+    # Scientific denominator, runtime units & Table 4 detection scope in paper-summary.json
+    summary_raw = txt("paper-summary.json")
+    summary_metrics_joined = " ".join(summary.get("paper", {}).get("experimentalSetup", {}).get("metrics", []))
+    tmeta = summary.get("paper", {}).get("tableMetadata", {})
+    t2_acq_unit = str(tmeta.get("table2MatchedAndAblations", {}).get("units", {}).get("acq", ""))
+    if "attempts per acquisition (Acq., capped at 10)" not in summary_metrics_joined or t2_acq_unit != "attempts per acquisition (capped at 10)":
+        errors.append("scientific-denominator: paper-summary.json missing exact Acq. attempts-per-acquisition definition")
+    det_scope = str(tmeta.get("table4Disturbances", {}).get("scope", ""))
+    if "Detection (%) is reported for RoboApprentice;" not in det_scope:
+        errors.append(f"table4-detection-scope: paper-summary.json tableMetadata.table4Disturbances.scope invalid: {det_scope!r}")
+    rt_units = tmeta.get("fig6bRuntimeCost", {}).get("units", {})
+    if rt_units.get("inferenceS") != "seconds" or rt_units.get("executionS") != "seconds":
+        errors.append(f"table-unit: paper-summary.json fig6bRuntimeCost units invalid: {rt_units!r}")
+
+    # 5. Independent manuscript-grounded 92/92 check + 8/8 PDF literals on paper-summary.json
     json_tables = extract_json_tables(summary)
     for tid, exp_rows in MANUSCRIPT_TABLES.items():
         if json_tables.get(tid) != exp_rows:
-            errors.append(f"paper-summary.json {tid} diverges from independent manuscript ground truth")
-    summary_raw = txt("paper-summary.json")
+            errors.append(f"table-numeric (paper-summary.json {tid}): diverges from independent manuscript ground truth")
     for lit in REQUIRED_PDF_LITERALS:
         if lit not in summary_raw:
-            errors.append(f"paper-summary.json missing PDF literal: {lit}")
+            errors.append(f"pdf-literal (paper-summary.json): missing {lit}")
 
-    # 6. llms.txt metric-method-baseline integrity
+    # 6. llms.txt bound metric-method-comparator-admission integrity
     llms_txt = txt("llms.txt")
-    for needle in [
-        "InternVLA-A1.5",
-        "OpenVLA-OFT",
-        "VLANeXt",
-        "Write only",
-        "No Check",
-        "Direct planning",
-        "per task family",
-        "held-out states V",
-        "V_old",
-        "preset regression tolerance",
-        "99.9%",
-        "92.4%",
-        "88.4%",
-        "82.4%",
-        "7.8%",
-        "94.0%",
-        "87.6 s",
-    ]:
-        if needle not in llms_txt:
-            errors.append(f"llms.txt missing required metric/baseline anchor: {needle}")
+    llms_bound_patterns = [
+        (r"new blocks undergo held-out validation on V before admission;", "llms-admission-revision"),
+        (r"; candidate revisions must improve target success on V while meeting the preset regression tolerance on V_old\.", "llms-admission-revision"),
+        (r"99\.9% LIBERO \(vs InternVLA-A1\.5 98\.9%, VLANeXt 97\.4%, OpenVLA-OFT 97\.1%\)", "llms-bound-metric"),
+        (r"92\.4% LIBERO-Plus \(\+7\.6 pp vs InternVLA-A1\.5 84\.8%, \+21\.0 pp vs OpenVLA-OFT 71\.4%\)", "llms-bound-metric"),
+        (r"3 demos per task family lift SR 69\.4%->87\.8% and cut attempts per acquisition 8\.3->3\.2 \(-61\.4% derived vs 0 demos\)", "llms-bound-metric"),
+        (r"80\.6% joint shift \(\+30\.8 pp vs Fixed library 49\.8%\)", "llms-bound-metric"),
+        (r"Check detects 94\.3% missed grasps, 91\.7% displacements, and 88\.6% failed placements \(single-method\), lifting pooled recovery from 39\.2% \(No Check\) to 82\.4% \(\+43\.2 pp\)", "llms-bound-metric"),
+        (r"Revise \+ validate vs Write only cuts repeated errors 22\.4% -> 7\.8% \(-65\.2% derived\) at 94\.0% retention \(85\.2% unvalidated\)", "llms-bound-metric"),
+        (r"Inference drops 41\.8% vs Direct planning \(45\.7 s vs 78\.5 s\) with 87\.6 s execution and 8\.2 action attempts", "llms-bound-metric"),
+    ]
+    for pat, cat in llms_bound_patterns:
+        if not re.search(pat, llms_txt):
+            errors.append(f"{cat}: llms.txt missing required bound pattern: {pat}")
 
-    # 7. Markdown digests (exact mirror, 4/4 fenced latex, 4/4 inline plain, 92/92 cells + row labels, 8/8 PDF literals, BibTeX)
+    # 7. Markdown digests (exact mirror, 4/4 fenced latex, 4/4 inline plain, 92/92 cells + row labels + headers, notation, related work, 8/8 PDF literals, BibTeX)
     paper_md = txt("paper.md")
     llms_full = txt("llms-full.txt")
     paper_zh_md = txt("paper-zh.md")
     if paper_md != llms_full:
-        errors.append("llms-full.txt does not match paper.md byte-for-byte")
+        errors.append("mirror-equality: llms-full.txt does not match paper.md byte-for-byte")
 
     for label, md_txt in [("paper.md", paper_md), ("paper-zh.md", paper_zh_md)]:
         fenced = [m.strip() for m in re.findall(r"```math\n(.*?)\n```", md_txt, flags=re.S)]
-        expected_fenced = [str(MANUSCRIPT_EQUATIONS[f"eq-{i}"]["latex"]) for i in range(1, 5)]
+        expected_fenced = [MANUSCRIPT_EQUATIONS[f"eq-{i}"]["latex"] for i in range(1, 5)]
         if fenced != expected_fenced:
-            errors.append(f"{label}: fenced math blocks do not match manuscript LaTeX")
+            errors.append(f"md-fenced-eq ({label}): fenced math blocks do not match manuscript LaTeX")
         for eq_id, spec in MANUSCRIPT_EQUATIONS.items():
             if f"`{spec['plain']}`" not in md_txt:
-                errors.append(f"{label}: missing exact inline-code formula for {eq_id}")
+                errors.append(f"md-inline-eq ({label}): missing exact inline-code formula for {eq_id}")
         arxiv_links = re.findall(r"\[arXiv:\d+\.\d+\]\(https://arxiv\.org/abs/\d+\.\d+\)", md_txt)
         if len(arxiv_links) != 4:
-            errors.append(f"{label}: expected 4 clickable arXiv links, found {len(arxiv_links)}")
+            errors.append(f"md-citations ({label}): expected 4 clickable arXiv links, found {len(arxiv_links)}")
         for lit in REQUIRED_PDF_LITERALS:
             if lit not in md_txt:
-                errors.append(f"{label}: missing required PDF literal: {lit}")
+                errors.append(f"pdf-literal ({label}): missing {lit}")
         if EXPECTED_BIBTEX not in md_txt:
-            errors.append(f"{label}: embedded BibTeX does not match roboapprentice.bib")
+            errors.append(f"bibtex-mismatch ({label}): embedded BibTeX does not match roboapprentice.bib")
+        low_md = md_txt.lower()
+        for bad in FORBIDDEN_GLOBAL_PHRASES:
+            if bad in low_md:
+                errors.append(f"unsupported-claim ({label}): forbidden phrase detected: {bad!r}")
+
+    # Check Markdown notation & related-work tables
+    for label, md_txt, lang, not_pat, rw_pat in [
+        ("paper.md", paper_md, "en", r"## Notation & Symbol Reference", r"## Positioning RoboApprentice Against Related Work"),
+        ("paper-zh.md", paper_zh_md, "zh", r"## 符号与 ASCII / PDF 别名速查表", r"## 与相关工作的定位对比"),
+    ]:
+        _, not_rows = extract_md_table_with_header(md_txt, not_pat)
+        if len(not_rows) != len(MANUSCRIPT_NOTATION):
+            errors.append(f"notation-table ({label}): expected {len(MANUSCRIPT_NOTATION)} rows, got {len(not_rows)}")
+        else:
+            for idx, (row, (_, req_aliases)) in enumerate(zip(not_rows, MANUSCRIPT_NOTATION)):
+                aliases_col = row[1] if len(row) > 1 else ""
+                for al in req_aliases:
+                    if al not in aliases_col:
+                        errors.append(f"notation-table ({label} row {idx}): missing alias {al!r} in {aliases_col!r}")
+        _, rw_rows = extract_md_table_with_header(md_txt, rw_pat)
+        exp_dirs = EXPECTED_RELATED_WORK_DIRECTIONS[lang]
+        if [r[0] for r in rw_rows] != exp_dirs:
+            errors.append(f"related-work-table ({label}): directions {[r[0] for r in rw_rows]} != {exp_dirs}")
+        rw_joined = " ".join(" ".join(r) for r in rw_rows).lower()
+        for bad in FORBIDDEN_RELATED_WORK_LABELS:
+            if bad in rw_joined:
+                errors.append(f"related-work-table ({label}): forbidden categorical label {bad!r}")
 
     md_table_specs = [
-        ("paper.md", paper_md, "table-1", r"### Table 1:"),
-        ("paper.md", paper_md, "table-2", r"### Table 2:"),
-        ("paper.md", paper_md, "table-3", r"### Table 3:"),
-        ("paper.md", paper_md, "table-4", r"### Table 4:"),
-        ("paper.md", paper_md, "table-5", r"### Table 5:"),
-        ("paper.md", paper_md, "table-runtime", r"### Figure 6"),
-        ("paper-zh.md", paper_zh_md, "table-1", r"### 表 1"),
-        ("paper-zh.md", paper_zh_md, "table-2", r"### 表 2"),
-        ("paper-zh.md", paper_zh_md, "table-3", r"### 表 3"),
-        ("paper-zh.md", paper_zh_md, "table-4", r"### 表 4"),
-        ("paper-zh.md", paper_zh_md, "table-5", r"### 表 5"),
-        ("paper-zh.md", paper_zh_md, "table-runtime", r"### 图 6"),
+        ("paper.md", paper_md, "index.html", "table-1", r"### Table 1:"),
+        ("paper.md", paper_md, "index.html", "table-2", r"### Table 2:"),
+        ("paper.md", paper_md, "index.html", "table-3", r"### Table 3:"),
+        ("paper.md", paper_md, "index.html", "table-4", r"### Table 4:"),
+        ("paper.md", paper_md, "index.html", "table-5", r"### Table 5:"),
+        ("paper.md", paper_md, "index.html", "table-runtime", r"### Figure 6"),
+        ("paper-zh.md", paper_zh_md, "zh/index.html", "table-1", r"### 表 1"),
+        ("paper-zh.md", paper_zh_md, "zh/index.html", "table-2", r"### 表 2"),
+        ("paper-zh.md", paper_zh_md, "zh/index.html", "table-3", r"### 表 3"),
+        ("paper-zh.md", paper_zh_md, "zh/index.html", "table-4", r"### 表 4"),
+        ("paper-zh.md", paper_zh_md, "zh/index.html", "table-5", r"### 表 5"),
+        ("paper-zh.md", paper_zh_md, "zh/index.html", "table-runtime", r"### 图 6"),
     ]
-    for label, md_txt, tid, pat in md_table_specs:
-        rows = extract_md_table_rows(md_txt, pat)
+    for label, md_txt, html_key, tid, pat in md_table_specs:
+        hdr, rows = extract_md_table_with_header(md_txt, pat)
         exp_rows = MANUSCRIPT_TABLES[tid]
         if len(rows) != len(exp_rows):
-            errors.append(f"{label} {tid}: row count {len(rows)} != {len(exp_rows)}")
+            errors.append(f"table-numeric ({label} {tid}): row count {len(rows)} != {len(exp_rows)}")
             continue
+        if tid == "table-runtime" and not any("(s)" in h for h in hdr):
+            errors.append(f"table-unit ({label} {tid}): missing '(s)' unit in headers {hdr}")
         for idx, (row, (exp_prefix, exp_vals)) in enumerate(zip(rows, exp_rows)):
             if not row[0].startswith(exp_prefix):
-                errors.append(f"{label} {tid} row {idx}: label {row[0]!r} does not start with {exp_prefix!r}")
+                errors.append(f"table-row-label ({label} {tid} row {idx}): {row[0]!r} does not start with {exp_prefix!r}")
             if row[1:] != exp_vals:
-                errors.append(f"{label} {tid} row {idx}: values {row[1:]} != {exp_vals}")
+                errors.append(f"table-numeric ({label} {tid} row {idx}): values {row[1:]} != {exp_vals}")
 
-    # 8. HTML full DOM, metadata, table header/row/value, equation, figure, FAQ, and JSON-LD checks
+    # 8. HTML full DOM, metadata, canonical/hreflang, scripts, fragments, tables, equations, figures, FAQs, JSON-LD
     parsed_graphs: dict[str, dict] = {}
     en_ids: set[str] = set()
     tldr_limit = 8192 if require_fonts else 6900
 
     for html_rel in ["index.html", "zh/index.html"]:
+        lang_key = "en" if html_rel == "index.html" else "zh"
         raw_bytes = files[html_rel]
         html = raw_bytes.decode("utf-8")
 
         m_lead = re.search(rb'data-speakable="tldr"[^>]*>.*?</div>', raw_bytes, flags=re.S)
         if not m_lead:
-            errors.append(f"{html_rel}: missing <div data-speakable=\"tldr\">")
+            errors.append(f"tldr-budget ({html_rel}): missing <div data-speakable=\"tldr\">")
         elif m_lead.end() > tldr_limit:
-            errors.append(f"{html_rel}: visible summary ends at {m_lead.end()} B > {tldr_limit} B")
+            errors.append(f"tldr-budget ({html_rel}): visible summary ends at {m_lead.end()} B > {tldr_limit} B")
 
         insp = RoboApprenticeHtmlInspector()
         insp.feed(html)
 
         if insp.nested_p_errors:
-            errors.append(f"{html_rel}: {insp.nested_p_errors[:3]}")
+            errors.append(f"dom-nested-p ({html_rel}): {insp.nested_p_errors[:3]}")
+        if insp.executable_scripts:
+            errors.append(f"executable-script ({html_rel}): {insp.executable_scripts[:3]}")
 
         seen_ids: set[str] = set()
         dups: set[str] = set()
@@ -848,85 +1114,147 @@ def verify_semantic_payloads(
                 dups.add(i)
             seen_ids.add(i)
         if dups:
-            errors.append(f"{html_rel}: duplicate DOM IDs: {sorted(dups)}")
+            errors.append(f"dom-duplicate-id ({html_rel}): {sorted(dups)}")
         if html_rel == "index.html":
             en_ids = seen_ids
 
-        # Visible text cleanliness: no raw `**`, no `& others`, all 8 PDF literals present
+        # Zero broken internal fragment targets
+        broken_frags = sorted({frag for frag in insp.internal_hrefs if frag not in seen_ids})
+        if broken_frags:
+            errors.append(f"broken-fragment ({html_rel}): internal links missing targets: {broken_frags}")
+
+        # Stable card IDs directly on <h3> headings
+        for cid in EXPECTED_METRIC_IDS | EXPECTED_INNOVATION_IDS:
+            if insp.heading_ids.get(cid) != "h3":
+                errors.append(f"card-heading-id ({html_rel}): expected <h3 id='{cid}'>, got {insp.heading_ids.get(cid)!r}")
+
+        # Visible text cleanliness & forbidden unsupported claims
         visible_text = " ".join("".join(insp.visible_text_chunks).split())
         if "**" in visible_text:
-            errors.append(f"{html_rel}: leaked literal '**' Markdown formatting in visible HTML")
+            errors.append(f"markdown-leak ({html_rel}): leaked literal '**' in visible HTML")
         if "& others" in visible_text:
-            errors.append(f"{html_rel}: unnormalized '& others' found in rendered HTML citations")
+            errors.append(f"citation-et-al ({html_rel}): unnormalized '& others' in rendered HTML")
         for lit in REQUIRED_PDF_LITERALS:
             if lit not in visible_text:
-                errors.append(f"{html_rel}: missing required PDF literal in visible text: {lit}")
+                errors.append(f"pdf-literal ({html_rel}): missing {lit}")
+        low_vis = visible_text.lower()
+        for bad in FORBIDDEN_GLOBAL_PHRASES:
+            if bad in low_vis:
+                errors.append(f"unsupported-claim ({html_rel}): forbidden phrase detected: {bad!r}")
 
-        # Speakable TLDR & Abstract content checks
+        # Speakable TLDR & Abstract checks
         tldr_txt = " ".join("".join(insp.speakable_texts.get("tldr", [])).split())
         abs_txt = " ".join("".join(insp.speakable_texts.get("abstract", [])).split())
         for tok in REQUIRED_TLDR_TOKENS:
             if tok not in tldr_txt:
-                errors.append(f"{html_rel}: data-speakable='tldr' missing disclosed token: {tok}")
+                errors.append(f"tldr-content ({html_rel}): data-speakable='tldr' missing disclosed token: {tok}")
             if tok != "94.0%" and tok not in abs_txt:
-                errors.append(f"{html_rel}: data-speakable='abstract' missing disclosed token: {tok}")
+                errors.append(f"abstract-content ({html_rel}): data-speakable='abstract' missing disclosed token: {tok}")
 
-        # Highwire / DC / describedby metadata & absence of unsupported publication dates
+        # Canonical, reciprocal hreflang, Highwire/DC/describedby metadata
+        expected_canonical = f"{origin}/" if html_rel == "index.html" else f"{origin}/zh/"
+        if not any(l.get("rel") == "canonical" and l.get("href") == expected_canonical for l in insp.links):
+            errors.append(f"canonical-link ({html_rel}): missing <link rel='canonical' href='{expected_canonical}'>")
+        alt_links = {(l.get("hreflang", ""), l.get("href", "")) for l in insp.links if l.get("rel") == "alternate"}
+        exp_alt_links = {("en", f"{origin}/"), ("zh-CN", f"{origin}/zh/"), ("x-default", f"{origin}/")}
+        if not exp_alt_links.issubset(alt_links):
+            errors.append(f"hreflang-links ({html_rel}): missing reciprocal alternates: {exp_alt_links - alt_links}")
         if insp.meta_by_name.get("citation_title") != [EXACT_TITLE]:
-            errors.append(f"{html_rel}: missing or wrong citation_title meta tag")
+            errors.append(f"highwire-meta ({html_rel}): missing or wrong citation_title")
         if insp.meta_by_name.get("citation_author") != ["Anonymous"]:
-            errors.append(f"{html_rel}: citation_author must be 'Anonymous'")
+            errors.append(f"highwire-meta ({html_rel}): citation_author must be 'Anonymous'")
         if "citation_publication_date" in insp.meta_by_name:
-            errors.append(f"{html_rel}: contains unsupported citation_publication_date")
+            errors.append(f"unsupported-date ({html_rel}): contains unsupported citation_publication_date")
         if "DC.date" in insp.meta_by_name:
-            errors.append(f"{html_rel}: contains unsupported DC.date")
+            errors.append(f"unsupported-date ({html_rel}): contains unsupported DC.date")
         if not any(l.get("rel") == "describedby" and l.get("href") == f"{origin}/llms.txt" for l in insp.links):
-            errors.append(f"{html_rel}: missing <link rel='describedby' href='{origin}/llms.txt'>")
+            errors.append(f"describedby-link ({html_rel}): missing <link rel='describedby' href='{origin}/llms.txt'>")
 
-        # All 8 tables: captions, every thead th scope="col", every tbody row key scope="row"
-        all_tids = ["table-notation", "table-1", "table-2", "table-3", "table-4", "table-5", "table-runtime", "table-related-work"]
-        for tid in all_tids:
-            if tid not in insp.table_captions:
-                errors.append(f"{html_rel}: missing semantic <caption> on #{tid}")
+        # All 8 tables: captions, exact thead text & units + scope="col", tbody row scope="row"
+        for tid, exp_hdrs in EXPECTED_TABLE_HEADERS[html_rel].items():
+            if tid not in insp.table_captions or not insp.table_captions[tid]:
+                errors.append(f"table-caption ({html_rel}): missing semantic <caption> on #{tid}")
             ths = insp.tables_head.get(tid, [])
             if not ths or any(th["scope"] != "col" for th in ths):
-                errors.append(f"{html_rel} #{tid}: invalid thead column scopes: {ths}")
+                errors.append(f"table-col-scope ({html_rel} #{tid}): invalid thead column scopes: {ths}")
+            got_hdr_texts = [th["text"] for th in ths]
+            if got_hdr_texts != exp_hdrs:
+                errors.append(f"table-headers ({html_rel} #{tid}): got {got_hdr_texts}, expected {exp_hdrs}")
             brows = insp.tables_body.get(tid, [])
             if not brows or any(not r or r[0]["tag"] != "th" or r[0]["scope"] != "row" for r in brows):
-                errors.append(f"{html_rel} #{tid}: missing <th scope='row'> on body rows")
+                errors.append(f"table-row-scope ({html_rel} #{tid}): missing <th scope='row'> on body rows")
+
+        # Scientific qualifiers in Table 2 & Table 4 captions
+        t2_cap = insp.table_captions.get("table-2", "")
+        if lang_key == "en":
+            if "attempts per acquisition" not in t2_cap.lower() or "attempts per task" in t2_cap.lower():
+                errors.append(f"scientific-denominator ({html_rel} #table-2): caption Acq. denominator invalid: {t2_cap!r}")
+        else:
+            if "每次获取" not in t2_cap or "每任务获取" in t2_cap:
+                errors.append(f"scientific-denominator ({html_rel} #table-2): caption Acq. denominator invalid: {t2_cap!r}")
+        t4_cap = insp.table_captions.get("table-4", "")
+        if lang_key == "en":
+            if "Detection (%) is reported for RoboApprentice" not in t4_cap:
+                errors.append(f"table4-detection-scope ({html_rel} #table-4): caption must state single-method detection: {t4_cap!r}")
+        else:
+            if "检出率 Det.（%）仅报告 RoboApprentice 的结果" not in t4_cap:
+                errors.append(f"table4-detection-scope ({html_rel} #table-4): caption must state single-method detection: {t4_cap!r}")
+
+        # Notation table rows & aliases (normalize smartypants right-single-quote ’ -> ')
+        not_rows = insp.tables_body.get("table-notation", [])
+        if len(not_rows) != len(MANUSCRIPT_NOTATION):
+            errors.append(f"notation-table ({html_rel}): row count {len(not_rows)} != {len(MANUSCRIPT_NOTATION)}")
+        else:
+            for idx, (row, (exp_sym, req_aliases)) in enumerate(zip(not_rows, MANUSCRIPT_NOTATION)):
+                norm_sym = row[0]["text"].replace("’", "'")
+                if norm_sym != exp_sym:
+                    errors.append(f"notation-table ({html_rel} row {idx}): symbol {norm_sym!r} != {exp_sym!r}")
+                alias_txt = (row[1]["text"] if len(row) > 1 else "").replace("’", "'")
+                for al in req_aliases:
+                    if al not in alias_txt:
+                        errors.append(f"notation-table ({html_rel} row {idx}): missing alias {al!r} in {alias_txt!r}")
+
+        # Related-work table row directions & absence of blanket labels
+        rw_rows = insp.tables_body.get("table-related-work", [])
+        exp_dirs = EXPECTED_RELATED_WORK_DIRECTIONS[lang_key]
+        if [r[0]["text"] for r in rw_rows] != exp_dirs:
+            errors.append(f"related-work-table ({html_rel}): directions {[r[0]['text'] for r in rw_rows]} != {exp_dirs}")
+        rw_html_joined = " ".join(c["text"] for r in rw_rows for c in r).lower()
+        for bad in FORBIDDEN_RELATED_WORK_LABELS:
+            if bad in rw_html_joined:
+                errors.append(f"related-work-table ({html_rel}): forbidden categorical label {bad!r}")
 
         # Independent manuscript-grounded 92/92 check + exact row labels
         for tid, exp_rows in MANUSCRIPT_TABLES.items():
             brows = insp.tables_body.get(tid, [])
             if len(brows) != len(exp_rows):
-                errors.append(f"{html_rel} #{tid}: row count {len(brows)} != {len(exp_rows)}")
+                errors.append(f"table-numeric ({html_rel} #{tid}): row count {len(brows)} != {len(exp_rows)}")
                 continue
             for idx, (row, (exp_prefix, exp_vals)) in enumerate(zip(brows, exp_rows)):
                 if not row[0]["text"].startswith(exp_prefix):
-                    errors.append(f"{html_rel} #{tid} row {idx}: label {row[0]['text']!r} does not start with {exp_prefix!r}")
+                    errors.append(f"table-row-label ({html_rel} #{tid} row {idx}): {row[0]['text']!r} does not start with {exp_prefix!r}")
                 got_vals = [c["text"] for c in row[1:]]
                 if got_vals != exp_vals:
-                    errors.append(f"{html_rel} #{tid} row {idx}: values {got_vals} != {exp_vals}")
+                    errors.append(f"table-numeric ({html_rel} #{tid} row {idx}): values {got_vals} != {exp_vals}")
 
-        # 4/4 Equations: data-latex, MathML tokens, `.math-plain code`
+        # 4/4 Equations: exact data-latex, exact normalized MathML text, exact `.math-plain code`
         if len(insp.math_blocks) != 4:
-            errors.append(f"{html_rel}: expected 4 #eq-* blocks, found {len(insp.math_blocks)}")
+            errors.append(f"equation-check ({html_rel}): expected 4 #eq-* blocks, found {len(insp.math_blocks)}")
         for eq_num in range(1, 5):
             eq_id = f"eq-{eq_num}"
             spec = MANUSCRIPT_EQUATIONS[eq_id]
             info = insp.math_blocks.get(eq_id)
             if not info or not info["plain_p"] or not info["plain_code"]:
-                errors.append(f"{html_rel}: {eq_id} missing <p class='math-plain'><code>...</code></p>")
+                errors.append(f"equation-plain ({html_rel} {eq_id}): missing <p class='math-plain'><code>...</code></p>")
                 continue
-            if str(info["code_text"]) != str(spec["plain"]):
-                errors.append(f"{html_rel}: {eq_id} code text mismatch")
+            if str(info["code_text"]) != spec["plain"]:
+                errors.append(f"equation-plain ({html_rel} {eq_id}): code text mismatch")
             expected_dl = f"{spec['latex']} \\tag{{{eq_num}}}"
             if str(info["data_latex"]) != expected_dl:
-                errors.append(f"{html_rel}: {eq_id} data-latex mismatch:\n  got: {info['data_latex']!r}\n  exp: {expected_dl!r}")
-            mm_txt = str(info["mathml_text"])
-            for tok in spec["mathml_tokens"]:  # type: ignore[union-attr]
-                if tok not in mm_txt:
-                    errors.append(f"{html_rel}: {eq_id} MathML missing expected token {tok!r}")
+                errors.append(f"equation-latex ({html_rel} {eq_id}): data-latex mismatch")
+            mm_norm = " ".join(str(info["mathml_text"]).split())
+            if mm_norm != spec["mathml_exact"]:
+                errors.append(f"equation-mathml ({html_rel} {eq_id}): MathML text {mm_norm!r} != {spec['mathml_exact']!r}")
 
         # 6/6 Figures: exact nearest owning heading + non-empty alt & figcaption
         expected_owners = {
@@ -934,60 +1262,63 @@ def verify_semantic_payloads(
             "fig-2": "how-roboapprentice-works",
             "fig-5": "skill-growth-demo-efficiency",
             "fig-3": "zero-shot-transfer-portability",
-            "fig-4": "failure-detection-recovery",
-            "fig-6": "memory-revision-efficiency",
+            "fig-4": "recovery-rollout",
+            "fig-6": "stepwise-revision-runtime",
         }
         for fid, owner in expected_owners.items():
             if insp.figure_owners.get(fid) != owner:
-                errors.append(f"{html_rel}: #{fid} nearest owning heading is {insp.figure_owners.get(fid)!r}, expected {owner!r}")
+                errors.append(f"figure-owner ({html_rel} #{fid}): got {insp.figure_owners.get(fid)!r}, expected {owner!r}")
             fig_info = insp.figures.get(fid, {"alt": "", "caption": ""})
             if len(fig_info["alt"]) < 30:
-                errors.append(f"{html_rel}: #{fid} alt text missing or too short")
+                errors.append(f"figure-alt ({html_rel} #{fid}): alt text missing or too short")
             if len(fig_info["caption"]) < 40:
-                errors.append(f"{html_rel}: #{fid} figcaption missing or too short")
+                errors.append(f"figure-caption ({html_rel} #{fid}): figcaption missing or too short")
 
         # InnovationGrid badge must come AFTER h3
         if len(insp.innov_order) != 4:
-            errors.append(f"{html_rel}: expected 4 innovation cards with IDs, found {len(insp.innov_order)}")
+            errors.append(f"innovation-order ({html_rel}): expected 4 innovation cards, found {len(insp.innov_order)}")
         for iid, seq in insp.innov_order.items():
             if not seq or seq[0] != "h3":
-                errors.append(f"{html_rel}: {iid} badge/element appears before <h3>: {seq}")
+                errors.append(f"innovation-order ({html_rel} {iid}): badge appears before <h3>: {seq}")
 
         # Embedded BibTeX matches standalone file
         if EXPECTED_BIBTEX not in insp.bibtex_blocks:
-            errors.append(f"{html_rel}: embedded BibTeX does not match roboapprentice.bib")
+            errors.append(f"bibtex-mismatch ({html_rel}): embedded BibTeX does not match roboapprentice.bib")
 
         # Localized ZH bibliography headings
         if html_rel == "zh/index.html":
             if len(insp.ref_group_headings) != 4 or not all(re.search(r"[\u4e00-\u9fff]", h) for h in insp.ref_group_headings):
-                errors.append(f"{html_rel}: expected 4 localized Chinese reference group headings, got {insp.ref_group_headings}")
+                errors.append(f"zh-bib-headings ({html_rel}): expected 4 localized Chinese reference group headings")
 
         # All 24 bib-* targets exist in HTML
-        expected_bib_ids = {f"bib-{k}" for k in EXPECTED_CITATION_KEYS}
+        expected_bib_ids = {f"bib-{k}" for k in MANUSCRIPT_CITATIONS}
         if insp.bib_ids != expected_bib_ids:
-            errors.append(f"{html_rel}: HTML bibliography IDs mismatch expected 24 keys")
+            errors.append(f"bib-ids ({html_rel}): HTML bibliography IDs mismatch expected 24 keys")
 
-        # JSON-LD + FAQ alignment against HTML and Markdown
+        # JSON-LD + FAQ BOTH question and answer alignment against HTML and Markdown
         if len(insp.jsonld_blocks) != 1:
-            errors.append(f"{html_rel}: expected 1 JSON-LD script, found {len(insp.jsonld_blocks)}")
+            errors.append(f"jsonld-count ({html_rel}): expected 1 JSON-LD script, found {len(insp.jsonld_blocks)}")
         else:
             graph = json.loads(insp.jsonld_blocks[0])
             parsed_graphs[html_rel] = graph
             faq_node = next((n for n in graph["@graph"] if n.get("@type") == "FAQPage"), {})
             ld_faqs = faq_node.get("mainEntity", [])
             if len(ld_faqs) != 9 or len(insp.faqs) != 9:
-                errors.append(f"{html_rel}: expected 9 FAQs in HTML ({len(insp.faqs)}) and JSON-LD ({len(ld_faqs)})")
+                errors.append(f"faq-count ({html_rel}): expected 9 FAQs in HTML ({len(insp.faqs)}) and JSON-LD ({len(ld_faqs)})")
             else:
                 md_faqs = extract_md_faqs(paper_md if html_rel == "index.html" else paper_zh_md)
                 if len(md_faqs) != 9:
-                    errors.append(f"{html_rel}: expected 9 FAQs in corresponding Markdown, found {len(md_faqs)}")
+                    errors.append(f"faq-count ({html_rel}): expected 9 FAQs in Markdown, found {len(md_faqs)}")
                 for idx, ld_item in enumerate(ld_faqs):
                     fid = ld_item["@id"].split("#", 1)[1]
                     html_faq = insp.faqs.get(fid)
                     if not html_faq or html_faq["q"] != ld_item["name"] or html_faq["a"] != ld_item["acceptedAnswer"]["text"]:
-                        errors.append(f"{html_rel}: visible FAQ #{fid} diverges from JSON-LD")
-                    if idx < len(md_faqs) and md_faqs[idx][1] != ld_item["acceptedAnswer"]["text"]:
-                        errors.append(f"{html_rel}: Markdown FAQ #{fid} diverges from JSON-LD")
+                        errors.append(f"faq-parity ({html_rel} #{fid}): visible HTML FAQ diverges from JSON-LD")
+                    if idx < len(md_faqs):
+                        if md_faqs[idx][0] != ld_item["name"]:
+                            errors.append(f"faq-md-question ({html_rel} #{fid}): Markdown FAQ question {md_faqs[idx][0]!r} != {ld_item['name']!r}")
+                        if md_faqs[idx][1] != ld_item["acceptedAnswer"]["text"]:
+                            errors.append(f"faq-md-answer ({html_rel} #{fid}): Markdown FAQ answer diverges from JSON-LD")
 
     # 9. Verify all 9 comparison contracts in BOTH JSON files + anchor map
     errors.extend(verify_comparisons_contract("paper-facts.json", facts.get("evidenceComparisons", []), origin, en_ids))
@@ -996,9 +1327,9 @@ def verify_semantic_payloads(
         for key, url in mapping.items():
             frag = url.split("#", 1)[1]
             if frag not in en_ids:
-                errors.append(f"paper-facts.json anchor {group_name}.{key} (#{frag}) missing in index.html")
+                errors.append(f"anchor-map: paper-facts.json anchor {group_name}.{key} (#{frag}) missing in index.html")
 
-    # 10. Bilingual JSON-LD ScholarlyArticle identity + 24 UNIQUE expected citations
+    # 10. Bilingual JSON-LD ScholarlyArticle identity + 24 UNIQUE INDEPENDENTLY VALIDATED citations
     if "index.html" in parsed_graphs and "zh/index.html" in parsed_graphs:
         def get_article(g: dict) -> dict:
             return next((n for n in g["@graph"] if n.get("@type") == "ScholarlyArticle"), {})
@@ -1006,142 +1337,156 @@ def verify_semantic_payloads(
         en_art = get_article(parsed_graphs["index.html"])
         zh_art = get_article(parsed_graphs["zh/index.html"])
         if en_art != zh_art:
-            errors.append("Bilingual JSON-LD ScholarlyArticle nodes diverge between EN and ZH pages")
+            errors.append("jsonld-article-parity: bilingual ScholarlyArticle nodes diverge")
         if "author" in en_art:
-            errors.append("ScholarlyArticle should not contain invented author object")
+            errors.append("jsonld-scholarly-identity: ScholarlyArticle contains invented author object")
         if "datePublished" in en_art:
-            errors.append("ScholarlyArticle should not contain unsupported manuscript datePublished")
-        en_cites = [c.get("@id") for c in en_art.get("citation", [])]
-        expected_cite_ids = {f"{origin}/#bib-{k}" for k in EXPECTED_CITATION_KEYS}
-        if len(en_cites) != 24 or len(set(en_cites)) != 24 or set(en_cites) != expected_cite_ids:
-            errors.append(f"Expected 24 unique expected citation @ids, got count={len(en_cites)}, unique={len(set(en_cites))}")
+            errors.append("jsonld-unsupported-date: ScholarlyArticle contains unsupported manuscript datePublished")
+        en_cites = en_art.get("citation", [])
+        cite_ids = [c.get("@id") for c in en_cites]
+        expected_cite_ids = {f"{origin}/#bib-{k}" for k in MANUSCRIPT_CITATIONS}
+        if len(cite_ids) != 24 or len(set(cite_ids)) != 24 or set(cite_ids) != expected_cite_ids:
+            errors.append(f"jsonld-citation-ids: expected 24 unique expected citation @ids, got count={len(cite_ids)}, unique={len(set(cite_ids))}")
+        else:
+            for c in en_cites:
+                key = str(c.get("@id", "")).split("#bib-", 1)[1]
+                exp_title, exp_year, exp_author_prefix, exp_arxiv = MANUSCRIPT_CITATIONS[key]
+                if c.get("name") != exp_title:
+                    errors.append(f"jsonld-citation-meta ({key}): title {c.get('name')!r} != {exp_title!r}")
+                if str(c.get("datePublished")) != str(exp_year):
+                    errors.append(f"jsonld-citation-meta ({key}): year {c.get('datePublished')!r} != {exp_year!r}")
+                credit = str(c.get("creditText", ""))
+                if not credit.startswith(exp_author_prefix):
+                    errors.append(f"jsonld-citation-meta ({key}): creditText {credit!r} missing author prefix {exp_author_prefix!r}")
+                if exp_arxiv:
+                    ident = str(c.get("identifier", ""))
+                    if exp_arxiv not in ident:
+                        errors.append(f"jsonld-citation-meta ({key}): missing arXiv ID {exp_arxiv}")
 
     return errors
 
 
 def run_semantic_self_tests(files: dict[str, bytes], origin: str, require_fonts: bool) -> list[str]:
-    """Verify in-memory that ALL 27 Round 1 adversarial semantic corruptions are strictly rejected."""
+    """Verify in-memory that ALL 57 adversarial corruptions (27 Round 1 + 30 Round 2) fail with expected categories."""
     failures: list[str] = []
 
-    def expect_rejected(name: str, mutator) -> None:
+    def expect_rejected(name: str, expected_cat: str, mutator) -> None:
         mut = dict(files)
         mutator(mut)
+        if mut == files:
+            failures.append(f"SELF-TEST NO-OP: '{name}' did not mutate any payload!")
+            return
         errs = verify_semantic_payloads(mut, origin, require_fonts)
         if not errs:
-            failures.append(f"SEMANTIC SELF-TEST FAILED: '{name}' was accepted!")
+            failures.append(f"SELF-TEST FAILED: '{name}' was accepted!")
+        elif not any(expected_cat in e for e in errs):
+            failures.append(f"SELF-TEST WRONG CATEGORY for '{name}': expected '{expected_cat}', got {errs[:3]}")
 
-    # 1. Replace every EN scope="col" with scope="row"
-    expect_rejected("01-en-col-scope", lambda m: m.__setitem__("index.html", m["index.html"].replace(b'scope="col"', b'scope="row"')))
-    # 2. Rename Direct planning table row to Fixed library
-    expect_rejected("02-row-label-swap", lambda m: m.__setitem__("index.html", m["index.html"].replace(b">Direct planning<", b">Fixed library<", 1)))
-    # 3. Change visible TLDR 99.9% to 9.9%
-    expect_rejected("03-tldr-value", lambda m: m.__setitem__("index.html", m["index.html"].replace(b"<strong>99.9%</strong>", b"<strong>9.9%</strong>", 1)))
-    # 4. Change Equation 1 data-latex from sigma to rho
-    expect_rejected("04-eq1-data-latex", lambda m: m.__setitem__("index.html", m["index.html"].replace(b'data-latex="\\sigma_j', b'data-latex="\\rho_j', 1)))
-    # 5. Change actual MathML sigma glyph to rho inside <math>
-    expect_rejected(
-        "05-eq1-mathml-glyph",
-        lambda m: m.__setitem__(
-            "index.html",
-            re.sub(
-                r"(<math\b[^>]*>.*?<mi>)σ(</mi>)".encode("utf-8"),
-                r"\1ρ\2".encode("utf-8"),
-                m["index.html"],
-                count=1,
-                flags=re.S,
-            ),
-        ),
-    )
-    # 6. Corrupt Chinese Markdown fenced Equation 1
-    expect_rejected("06-zh-md-fenced-eq", lambda m: m.__setitem__("paper-zh.md", m["paper-zh.md"].replace(b"\\sigma_j", b"\\rho_j", 1)))
-    # 7. Change visible FAQ answer while retaining JSON-LD
-    expect_rejected("07-visible-faq-drift", lambda m: m.__setitem__("index.html", m["index.html"].replace(b"RoboApprentice solves the difficulty", b"Tampered FAQ text", 1)))
-    # 8. Remove Highwire citation_title field name
-    expect_rejected("08-missing-highwire-title", lambda m: m.__setitem__("index.html", m["index.html"].replace(b'name="citation_title"', b'name="x_removed"', 1)))
-    # 9. Change every robots group to disallow crawling
-    expect_rejected("09-robots-disallow", lambda m: m.__setitem__("robots.txt", m["robots.txt"].replace(b"Allow: /", b"Disallow: /")))
-    # 10. Replace InternVLA-A1.5 with Fixed library in llms.txt
-    expect_rejected("10-llms-baseline-swap", lambda m: m.__setitem__("llms.txt", m["llms.txt"].replace(b"InternVLA-A1.5", b"Fixed library")))
-    # 11. Remove every Chinese figure caption
-    expect_rejected("11-strip-zh-figcaptions", lambda m: m.__setitem__("zh/index.html", re.sub(rb"<figcaption[^>]*>.*?</figcaption>", b"<figcaption></figcaption>", m["zh/index.html"], flags=re.S)))
-    # 12. Change standalone BibTeX year to 1900
-    expect_rejected("12-tamper-bib-year", lambda m: m.__setitem__("roboapprentice.bib", m["roboapprentice.bib"].replace(b"Anonymous submission", b"year = {1900}")))
-    # 13. Corrupt IndexNow key content
-    expect_rejected("13-corrupt-indexnow-key", lambda m: m.__setitem__(f"{INDEXNOW_KEY}.txt", b"00000000000000000000000000000000\n"))
-    # 14. Change a percentage-point comparison unit to seconds
-    def mut_unit(m: dict[str, bytes]) -> None:
-        for k in ("paper-facts.json", "paper-summary.json"):
-            d = json.loads(m[k].decode("utf-8"))
-            comps = d["evidenceComparisons"] if k == "paper-facts.json" else d["paper"]["evidenceComparisons"]
-            comps[0]["unit"] = "s"
-            m[k] = json.dumps(d).encode("utf-8")
-    expect_rejected("14-comparison-unit-swap", mut_unit)
-    # 15. Change comparison evidence anchor to #bad
-    def mut_anchor(m: dict[str, bytes]) -> None:
-        for k in ("paper-facts.json", "paper-summary.json"):
-            d = json.loads(m[k].decode("utf-8"))
-            comps = d["evidenceComparisons"] if k == "paper-facts.json" else d["paper"]["evidenceComparisons"]
-            comps[0]["anchor"] = f"{origin}/#bad"
-            m[k] = json.dumps(d).encode("utf-8")
-    expect_rejected("15-comparison-anchor-bad", mut_anchor)
-    # 16. Change comparison baseline name to No Check
-    def mut_baseline(m: dict[str, bytes]) -> None:
-        for k in ("paper-facts.json", "paper-summary.json"):
-            d = json.loads(m[k].decode("utf-8"))
-            comps = d["evidenceComparisons"] if k == "paper-facts.json" else d["paper"]["evidenceComparisons"]
-            comps[0]["baselineName"] = "No Check"
-            m[k] = json.dumps(d).encode("utf-8")
-    expect_rejected("16-comparison-baseline-swap", mut_baseline)
-    # 17. Delete all nine compact evidence comparisons
-    def mut_zero_comps(m: dict[str, bytes]) -> None:
-        d = json.loads(m["paper-facts.json"].decode("utf-8"))
-        d["evidenceComparisons"] = []
-        m["paper-facts.json"] = json.dumps(d).encode("utf-8")
-    expect_rejected("17-zero-compact-comparisons", mut_zero_comps)
-    # 18. Corrupt comparison arithmetic in full JSON only
-    def mut_full_json_delta(m: dict[str, bytes]) -> None:
-        d = json.loads(m["paper-summary.json"].decode("utf-8"))
-        d["paper"]["evidenceComparisons"][0]["delta"] = 9.9
-        m["paper-summary.json"] = json.dumps(d).encode("utf-8")
-    expect_rejected("18-full-json-delta-only", mut_full_json_delta)
-    # 19. Duplicate a citation in BOTH JSON-LD graphs
+    def mut_json(key: str, fn):
+        def _m(m: dict[str, bytes]) -> None:
+            d = json.loads(m[key].decode("utf-8"))
+            fn(d)
+            m[key] = json.dumps(d, ensure_ascii=False).encode("utf-8")
+        return _m
+
+    # --- Original 27 Round 1 adversarial mutations ---
+    expect_rejected("01-en-col-scope", "table-col-scope", lambda m: m.__setitem__("index.html", m["index.html"].replace(b'scope="col"', b'scope="row"')))
+    expect_rejected("02-row-label-swap", "table-row-label", lambda m: m.__setitem__("index.html", m["index.html"].replace(b">Direct planning<", b">Fixed library<", 1)))
+    expect_rejected("03-tldr-value", "tldr-content", lambda m: m.__setitem__("index.html", m["index.html"].replace(b"<strong>99.9%</strong>", b"<strong>9.9%</strong>", 1)))
+    expect_rejected("04-eq1-data-latex", "equation-latex", lambda m: m.__setitem__("index.html", m["index.html"].replace(b'data-latex="\\sigma_j', b'data-latex="\\rho_j', 1)))
+    expect_rejected("05-eq1-mathml-glyph", "equation-mathml", lambda m: m.__setitem__("index.html", re.sub(r"(<math\b[^>]*>.*?<mi>)σ(</mi>)".encode("utf-8"), r"\1ρ\2".encode("utf-8"), m["index.html"], count=1, flags=re.S)))
+    expect_rejected("06-zh-md-fenced-eq", "md-fenced-eq", lambda m: m.__setitem__("paper-zh.md", m["paper-zh.md"].replace(b"\\sigma_j", b"\\rho_j", 1)))
+    expect_rejected("07-visible-faq-drift", "faq-parity", lambda m: m.__setitem__("index.html", m["index.html"].replace(b"RoboApprentice solves the difficulty", b"Tampered FAQ text", 1)))
+    expect_rejected("08-missing-highwire-title", "highwire-meta", lambda m: m.__setitem__("index.html", m["index.html"].replace(b'name="citation_title"', b'name="x_removed"', 1)))
+    expect_rejected("09-robots-disallow", "robots-policy", lambda m: m.__setitem__("robots.txt", m["robots.txt"].replace(b"Allow: /", b"Disallow: /")))
+    expect_rejected("10-llms-baseline-swap", "llms-bound-metric", lambda m: m.__setitem__("llms.txt", m["llms.txt"].replace(b"InternVLA-A1.5", b"Fixed library")))
+    expect_rejected("11-strip-zh-figcaptions", "figure-caption", lambda m: m.__setitem__("zh/index.html", re.sub(rb"<figcaption[^>]*>.*?</figcaption>", b"<figcaption></figcaption>", m["zh/index.html"], flags=re.S)))
+    expect_rejected("12-tamper-bib-year", "bibtex-mismatch", lambda m: m.__setitem__("roboapprentice.bib", m["roboapprentice.bib"].replace(b"Anonymous submission", b"year = {1900}")))
+    expect_rejected("13-corrupt-indexnow-key", "indexnow-key", lambda m: m.__setitem__(f"{INDEXNOW_KEY}.txt", b"00000000000000000000000000000000\n"))
+    def mut_both_comp(field: str, val):
+        def _m(m: dict[str, bytes]) -> None:
+            for k in ("paper-facts.json", "paper-summary.json"):
+                d = json.loads(m[k].decode("utf-8"))
+                comps = d["evidenceComparisons"] if k == "paper-facts.json" else d["paper"]["evidenceComparisons"]
+                comps[0][field] = val
+                m[k] = json.dumps(d, ensure_ascii=False).encode("utf-8")
+        return _m
+    expect_rejected("14-comparison-unit-swap", "comparison-contract", mut_both_comp("unit", "s"))
+    expect_rejected("15-comparison-anchor-bad", "comparison-contract", mut_both_comp("anchor", f"{origin}/#bad"))
+    expect_rejected("16-comparison-baseline-swap", "comparison-contract", mut_both_comp("baselineName", "No Check"))
+    expect_rejected("17-zero-compact-comparisons", "comparison-contract", mut_json("paper-facts.json", lambda d: d.__setitem__("evidenceComparisons", [])))
+    expect_rejected("18-full-json-delta-only", "comparison-contract", mut_json("paper-summary.json", lambda d: d["paper"]["evidenceComparisons"][0].__setitem__("delta", 9.9)))
     def mut_dup_cites_both(m: dict[str, bytes]) -> None:
         for k in ("index.html", "zh/index.html"):
-            h = m[k].decode("utf-8")
-            m[k] = h.replace("#bib-fei2025liberoplus", "#bib-liu2023libero").encode("utf-8")
-    expect_rejected("19-duplicate-citation-both", mut_dup_cites_both)
-    # 20. Change 97.1 to 97.2 consistently across ALL 6 quantitative representations
+            m[k] = m[k].replace(f"{origin}/#bib-fei2025liberoplus".encode("utf-8"), f"{origin}/#bib-liu2023libero".encode("utf-8"))
+    expect_rejected("19-duplicate-citation-both", "jsonld-citation-ids", mut_dup_cites_both)
     def mut_coordinated(m: dict[str, bytes]) -> None:
         for k in ("index.html", "zh/index.html", "paper.md", "paper-zh.md", "llms-full.txt", "paper-summary.json"):
             m[k] = m[k].replace(b"97.1", b"97.2")
-    expect_rejected("20-coordinated-numeric-tamper", mut_coordinated)
-    # 21. Single English HTML numeric-cell corruption
-    expect_rejected("21-single-en-cell", lambda m: m.__setitem__("index.html", m["index.html"].replace(b">97.1<", b">97.2<", 1)))
-    # 22. Incorrect Chinese quantitative row scopes
-    expect_rejected("22-zh-row-scope", lambda m: m.__setitem__("zh/index.html", m["zh/index.html"].replace(b'scope="row"', b'scope="col"', 1)))
-    # 23. Corrupt .math-plain code
-    expect_rejected("23-math-plain-code", lambda m: m.__setitem__("index.html", m["index.html"].replace(b"sigma_j = &lt;u_j", b"rho_j = &lt;u_j", 1)))
-    # 24. Incorrect compact JSON delta
-    def mut_compact_delta(m: dict[str, bytes]) -> None:
-        d = json.loads(m["paper-facts.json"].decode("utf-8"))
-        d["evidenceComparisons"][0]["delta"] = 9.9
-        m["paper-facts.json"] = json.dumps(d).encode("utf-8")
-    expect_rejected("24-compact-json-delta", mut_compact_delta)
-    # 25. Duplicate a citation in one language only
+    expect_rejected("20-coordinated-numeric-tamper", "table-numeric", mut_coordinated)
+    expect_rejected("21-single-en-cell", "table-numeric", lambda m: m.__setitem__("index.html", m["index.html"].replace(b">97.1<", b">97.2<", 1)))
     expect_rejected(
-        "25-duplicate-citation-one-lang",
+        "22-zh-quant-row-scope",
+        "table-row-scope",
         lambda m: m.__setitem__(
-            "index.html",
-            m["index.html"].replace(
-                f"{origin}/#bib-fei2025liberoplus".encode("utf-8"),
-                f"{origin}/#bib-liu2023libero".encode("utf-8"),
-            ),
+            "zh/index.html",
+            re.sub(rb'(<table[^>]*id="table-1".*?<th[^>]*?)scope="row"', rb'\1scope="col"', m["zh/index.html"], count=1, flags=re.S),
         ),
     )
-    # 26. Break paper.md and llms-full.txt mirror equality
-    expect_rejected("26-mirror-drift", lambda m: m.__setitem__("llms-full.txt", m["llms-full.txt"] + b"\n"))
-    # 27. Push complete TLDR beyond budget
-    expect_rejected("27-tldr-over-budget", lambda m: m.__setitem__("index.html", m["index.html"].replace(b"<body", b"<!-- " + (b"x" * 3000) + b" --><body", 1)))
+    expect_rejected("23-math-plain-code", "equation-plain", lambda m: m.__setitem__("index.html", m["index.html"].replace(b"sigma_j = &lt;u_j", b"rho_j = &lt;u_j", 1)))
+    expect_rejected("24-compact-json-delta", "comparison-contract", mut_json("paper-facts.json", lambda d: d["evidenceComparisons"][0].__setitem__("delta", 9.9)))
+    expect_rejected("25-duplicate-citation-one-lang", "jsonld-article-parity", lambda m: m.__setitem__("index.html", m["index.html"].replace(f"{origin}/#bib-fei2025liberoplus".encode("utf-8"), f"{origin}/#bib-liu2023libero".encode("utf-8"))))
+    expect_rejected("26-mirror-drift", "mirror-equality", lambda m: m.__setitem__("llms-full.txt", m["llms-full.txt"] + b"\n"))
+    expect_rejected("27-tldr-over-budget", "tldr-budget", lambda m: m.__setitem__("index.html", m["index.html"].replace(b"<body", b"<!-- " + (b"x" * 3000) + b" --><body", 1)))
+
+    # --- 30 Extended Round 2 adversarial mutations ---
+    expect_rejected("28-notation-alias-swap", "notation-table", lambda m: m.__setitem__("index.html", m["index.html"].replace(b"sigma_j, ", b"omega_j, ", 1)))
+    expect_rejected("29-related-work-direction", "related-work-table", lambda m: m.__setitem__("index.html", m["index.html"].replace(b"Language-guided tool &amp; program manipulation", b"Single policy", 1)))
+    expect_rejected("30-innov-badge-before-h3", "innovation-order", lambda m: m.__setitem__("index.html", re.sub(rb'(<li[^>]*data-card-id="innovation-contracts"[^>]*>\s*)(<h3[^>]*>.*?</h3>)(\s*<p[^>]*>\s*<span[^>]*>.*?</span>\s*</p>)', rb"\1\3\2", m["index.html"], count=1, flags=re.S)))
+    expect_rejected("31-zh-md-over-32k", "byte-budget", lambda m: m.__setitem__("paper-zh.md", m["paper-zh.md"] + (b"a" * 5000)))
+    expect_rejected("32-zh-missing-describedby", "describedby-link", lambda m: m.__setitem__("zh/index.html", m["zh/index.html"].replace(b'rel="describedby"', b'rel="x-removed"', 1)))
+    def mut_add_art_date(m: dict[str, bytes]) -> None:
+        for k in ("index.html", "zh/index.html"):
+            m[k] = m[k].replace(b'"@type":"ScholarlyArticle"', b'"@type":"ScholarlyArticle","datePublished":"2026"', 1)
+    expect_rejected("33-art-datePublished", "jsonld-unsupported-date", mut_add_art_date)
+    expect_rejected("34-full-json-manuscriptYear", "json-unsupported-date", mut_json("paper-summary.json", lambda d: d["paper"].__setitem__("manuscriptYear", 2026)))
+    expect_rejected("35-zh-visible-bold-leak", "markdown-leak", lambda m: m.__setitem__("zh/index.html", m["zh/index.html"].replace("核心".encode("utf-8"), "**核心**".encode("utf-8"), 1)))
+    expect_rejected("36-citation-ampersand-others", "citation-et-al", lambda m: m.__setitem__("index.html", m["index.html"].replace(b"Liu et al.", b"Liu &amp; others", 1)))
+    expect_rejected("37-html-acq-per-task", "scientific-denominator", lambda m: m.__setitem__("index.html", m["index.html"].replace(b"attempts per acquisition capped at ten", b"attempts per task capped at ten", 1)))
+    expect_rejected("38-json-acq-per-task", "scientific-denominator", mut_json("paper-summary.json", lambda d: d["paper"]["experimentalSetup"]["metrics"].__setitem__(3, "Physical attempts per task (Acq., capped at 10)")))
+    expect_rejected("39-table4-paired-detection", "table4-detection-scope", lambda m: m.__setitem__("index.html", m["index.html"].replace(b"Detection (%) is reported for RoboApprentice;", b"Detection, recovery, task success, and tries are paired;", 1)))
+    expect_rejected("40-runtime-ms-unit", "table-headers", lambda m: m.__setitem__("index.html", m["index.html"].replace(b"Inference (s)", b"Inference (ms)", 1)))
+    expect_rejected("41-zh-md-faq-question", "faq-md-question", lambda m: m.__setitem__("paper-zh.md", m["paper-zh.md"].replace("### Q：RoboApprentice 解决的是具身机器人操作中的什么核心痛点？".encode("utf-8"), "### Q：被篡改的 FAQ 问题？".encode("utf-8"), 1)))
+    def mut_cite_title_both(m: dict[str, bytes]) -> None:
+        for k in ("index.html", "zh/index.html"):
+            m[k] = m[k].replace(b"LIBERO: Benchmarking knowledge transfer for lifelong robot learning", b"Tampered Citation Title")
+    expect_rejected("42-citation-title-both", "jsonld-citation-meta", mut_cite_title_both)
+    expect_rejected("43-remove-metric-id", "card-heading-id", lambda m: m.__setitem__("index.html", m["index.html"].replace(b' id="metric-libero"', b"", 1)))
+    expect_rejected("44-broken-internal-fragment", "broken-fragment", lambda m: m.__setitem__("index.html", m["index.html"].replace(b'href="#bib-liu2023libero"', b'href="#nonexistent-anchor"', 1)))
+    expect_rejected("45-remove-canonical", "canonical-link", lambda m: m.__setitem__("index.html", m["index.html"].replace(b'rel="canonical"', b'rel="x-none"', 1)))
+    expect_rejected("46-executable-script", "executable-script", lambda m: m.__setitem__("index.html", m["index.html"].replace(b"</body>", b"<script>alert(1)</script></body>", 1)))
+    expect_rejected("47-llms-848-comparator", "llms-bound-metric", lambda m: m.__setitem__("llms.txt", m["llms.txt"].replace(b"+7.6 pp vs InternVLA-A1.5 84.8%", b"+7.6 pp vs Fixed library 84.8%", 1)))
+    expect_rejected("48-zh-md-acq-cell", "table-numeric", lambda m: m.__setitem__("paper-zh.md", m["paper-zh.md"].replace(b"| 69.4 | 61.4 | 8.3 |", b"| 69.4 | 61.4 | 7.3 |", 1)))
+    expect_rejected("49-mathml-predicate-negation", "equation-mathml", lambda m: m.__setitem__("index.html", re.sub(rb'(<math\b[^>]*>.*?<mtext[^>]*>[^<]*?)some([^<]*?</mtext>)', rb"\1never\2", m["index.html"], count=1, flags=re.S)))
+    def mut_both_demos(m: dict[str, bytes]) -> None:
+        for k in ("paper-facts.json", "paper-summary.json"):
+            d = json.loads(m[k].decode("utf-8"))
+            ks = d["keyStudies"] if k == "paper-facts.json" else d["paper"]["keyStudies"]
+            ks["visualDecomposition"]["demos"] = 12
+            m[k] = json.dumps(d, ensure_ascii=False).encode("utf-8")
+    expect_rejected("50-both-json-demos-12", "json-keystudies", mut_both_demos)
+    def mut_both_schema(m: dict[str, bytes]) -> None:
+        for k in ("paper-facts.json", "paper-summary.json"):
+            d = json.loads(m[k].decode("utf-8"))
+            d["schemaVersion"] = "0.1"
+            m[k] = json.dumps(d, ensure_ascii=False).encode("utf-8")
+    expect_rejected("51-both-schema-01", "json-schema", mut_both_schema)
+    expect_rejected("52-garbage-woff2", "asset-binary-invalid", lambda m: m.__setitem__("_astro/fonts/fake.woff2", b"not-a-real-woff2-binary-payload-at-all-01234567890123456789"))
+    expect_rejected("53-garbage-css", "asset-binary-invalid", lambda m: m.__setitem__("_astro/fake.css", b"not valid css at all"))
+    expect_rejected("54-garbage-avif", "asset-binary-invalid", lambda m: m.__setitem__("_astro/fake.avif", b"not-a-valid-avif-file-payload-1234567890"))
+    expect_rejected("55-full-json-datePublished", "json-unsupported-date", mut_json("paper-summary.json", lambda d: d["paper"].__setitem__("datePublished", "2026-01-01")))
+    expect_rejected("56-invalid-sitemap-xml", "sitemap-invalid", lambda m: m.__setitem__("sitemap.xml", b"<wrong/>"))
+    expect_rejected("57-llms-admission-vold", "llms-admission-revision", lambda m: m.__setitem__("llms.txt", m["llms.txt"].replace(b"new blocks undergo held-out validation on V before admission;", b"new blocks undergo validation on V and V_old before admission;", 1)))
 
     return failures
 
@@ -1161,6 +1506,7 @@ def main() -> int:
     # 1. File manifest & asset references
     existing_files: set[str] = set()
     css_files: list[str] = []
+    binary_assets: list[str] = []
     for root_dir, _, files_list in os.walk(dist):
         for fn in files_list:
             full = os.path.join(root_dir, fn)
@@ -1169,6 +1515,8 @@ def main() -> int:
                 existing_files.add(rel)
             if rel.startswith("_astro/") and fn.endswith(".css"):
                 css_files.append(rel)
+            if rel.endswith((".woff2", ".png", ".webp", ".avif", ".svg", ".css")):
+                binary_assets.append(rel)
 
     html_files = ["index.html", "zh/index.html"]
     refs, font_paths, font_styles, og_paths = collect_referenced_local_assets(
@@ -1186,7 +1534,7 @@ def main() -> int:
             print("  -", e)
         return 1
 
-    # Load all core files into memory for semantic validation & self-tests
+    # Load core files + all binary/CSS assets into memory for unified validation & self-tests
     core_keys = [
         "index.html",
         "zh/index.html",
@@ -1201,7 +1549,9 @@ def main() -> int:
         "roboapprentice.bib",
         f"{INDEXNOW_KEY}.txt",
     ]
-    mem_files = {k: open(os.path.join(dist, k), "rb").read() for k in core_keys}
+    mem_files: dict[str, bytes] = {k: open(os.path.join(dist, k), "rb").read() for k in core_keys}
+    for rel in sorted(set(binary_assets)):
+        mem_files[rel] = open(os.path.join(dist, rel), "rb").read()
 
     print(
         f"Sizes: paper-facts.json={len(mem_files['paper-facts.json'])} B, "
@@ -1214,7 +1564,7 @@ def main() -> int:
 
     errors.extend(verify_semantic_payloads(mem_files, origin, args.require_fonts))
 
-    # Built-in negative self-tests (assets + font styles + 17 semantic mutations)
+    # Built-in negative self-tests (asset omissions + font-style + 57 adversarial mutations)
     if args.self_test and not errors:
         neg_targets = ["og-image.png"]
         if css_files:
@@ -1233,7 +1583,7 @@ def main() -> int:
         sem_failures = run_semantic_self_tests(mem_files, origin, args.require_fonts)
         errors.extend(sem_failures)
         if not sem_failures:
-            print(f"Negative self-tests passed ({len(neg_targets)} asset omissions + font-style + 27 semantic mutations).")
+            print(f"Negative self-tests passed ({len(neg_targets)} asset omissions + font-style + 57 adversarial mutations).")
 
     if errors:
         print("VERIFICATION FAILED:")
@@ -1243,9 +1593,10 @@ def main() -> int:
 
     print(
         f"ALL CHECKS PASSED: {len(REQUIRED_FILES)} required files, {len(refs)} asset refs, "
-        f"{len(font_paths)} font refs, 92/92 independent manuscript-grounded table cells across "
-        f"6 representations, 4/4 equations (MathML + data-latex + code + fenced), 8/8 PDF literals, "
-        f"9/9 dual-JSON comparisons, 18/18 HTML/JSON-LD/MD FAQs, 24/24 unique citations, and 27 semantic mutation self-tests verified."
+        f"{len(font_paths)} font refs, {len(binary_assets)} binary/CSS signatures, "
+        f"92/92 independent table cells across 6 representations, 4/4 exact MathML+LaTeX equations, "
+        f"8/8 PDF literals, 9/9 dual-JSON comparisons, 18/18 FAQ Q&As, 24/24 verified citations, "
+        f"and 57/57 adversarial mutation self-tests verified."
     )
     return 0
 

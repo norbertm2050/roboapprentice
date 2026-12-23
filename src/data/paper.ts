@@ -316,42 +316,42 @@ export const PAPER = {
     {
       symbol: "q, o_t, D",
       asciiAliases: ["q", "o_t", "ot", "D"],
-      meaning: "Manipulation task q, live scene observation o_t, and optional brief expert demonstration evidence D.",
+      meaning: "Task q, live observation o_t, and optional brief expert demos D.",
     },
     {
       symbol: "B, M",
       asciiAliases: ["B", "M", "Skill Library", "Experience Memory"],
-      meaning: "Persistent versioned Skill Library B storing admitted Skill Blocks, and diagnostic Experience Memory M logging context, outcomes, failure diagnoses, and negative evidence from rejected edits.",
+      meaning: "Versioned Skill Library B and Experience Memory M (diagnoses & rejected-edit negative evidence).",
     },
     {
       symbol: "σ_j",
       asciiAliases: ["sigma_j", "σj", "u_j", "r_j^-", "r_j^+", "pred(j)"],
-      meaning: "Symbolic transition signature extracted by Guide: participating object roles u_j, preceding relation r_j^-, resulting physical relation r_j^+, and ordering prerequisites pred(j), retaining source modality and frame references (Eq. (1)).",
+      meaning: "Guide transition signature: roles u_j, pre/post relations r_j^-/r_j^+, prerequisites pred(j), modality & frame refs (Eq. 1).",
     },
     {
       symbol: "b_i",
       asciiAliases: ["b_i", "g_i", "S_i", "rho_i", "ρi", "gamma_i", "γi", "Pi_i", "Πi", "v_i", "R_i"],
-      meaning: "Typed Skill Block contract: semantic goal g_i, applicability scope S_i, abstract interaction strategy ρ_i, live grounding function γ_i, compatible executors Π_i, physical verifier v_i, and bounded local recovery R_i (Eq. (2)).",
+      meaning: "Skill Block contract: goal g_i, scope S_i, strategy ρ_i, grounding γ_i, executors Π_i, verifier v_i, recovery R_i (Eq. 2).",
     },
     {
       symbol: "π ∈ Π_i",
       asciiAliases: ["pi in Pi_i", "pi"],
-      meaning: "Compatible robot execution backend selected by Act—such as a VLA policy, geometric motion planner, or visual servo controller.",
+      meaning: "Compatible executor selected by Act (VLA policy, geometric planner, or visual servo).",
     },
     {
       symbol: "p_k, v_i, (y, η)",
       asciiAliases: ["p_k", "v_i", "y", "eta", "pass", "fail", "inconclusive"],
-      meaning: "Required physical outcome predicates p_k evaluated by verifier v_i under three-valued logic (Eq. (3)), returning verdict y in {pass, fail, inconclusive} and diagnostic evidence η.",
+      meaning: "Physical predicates p_k evaluated under three-valued logic (Eq. 3), returning verdict y and evidence η.",
     },
     {
       symbol: "b'_i, ΔS_i, Δρ_i, Δv_i",
       asciiAliases: ["b'_i", "Delta S_i", "Delta rho_i", "Delta v_i", "Edit"],
-      meaning: "Targeted field-level Skill Block revision produced by Evolve updating applicability scope ΔS_i, strategy Δρ_i, or outcome verifier Δv_i (Eq. (4)).",
+      meaning: "Evolve field-level revision updating scope ΔS_i, strategy Δρ_i, or verifier Δv_i (Eq. 4).",
     },
     {
       symbol: "V, V_old",
       asciiAliases: ["V", "V_old", "Vold"],
-      meaning: "Held-out acquisition validation states V (gating initial admission and revisions) and old-task regression suite V_old (additionally gating candidate revisions within a preset regression tolerance).",
+      meaning: "Held-out validation V (admission & revision) and regression suite V_old (revision gating within preset tolerance).",
     },
   ] as SymbolEntry[],
   equations: [
@@ -539,7 +539,7 @@ Require: Acquisition validation V, regression set V_old
       direction: "Language-guided tool & program manipulation",
       works: "Code as Policies, VoxPoser, ReKep, ViperGPT",
       manuscriptMechanism:
-        "Select pretrained affordances, generate robot control code or relational/3D value maps, or compose visual Python subroutines from instructions.",
+        "Select pretrained affordances, generate robot control code, construct 3D value maps (VoxPoser), formulate relational keypoint constraints (ReKep), or compose visual Python subroutines from instructions.",
       roboApprenticeDesign:
         "Structures how task knowledge is extracted from brief expert priors into typed Skill Blocks, verified against physical outcomes, and retained across tasks.",
     },
@@ -933,8 +933,8 @@ export function buildEvidenceComparisons(siteUrl: string): EvidenceComparison[] 
       delta: round1(t2Ours.rec - t2NoCheck.rec),
       unit: "pp",
       scope: "Pooled recovery across missed grasps, displacements, and failed placements",
-      source: "Table 2 & Table 4",
-      anchor: `${siteUrl}/#table-4`,
+      source: "Table 2 & Sec. 4.5",
+      anchor: `${siteUrl}/#failure-detection-recovery`,
     },
     {
       claim: "Repeated errors via Revise + validate vs Write only",
@@ -1105,7 +1105,7 @@ ${PAPER.oneLinePitch}
 
 - **99.9% LIBERO / 92.4% LIBERO-Plus (Table 1):** RoboApprentice beats InternVLA-A1.5 (98.9% / 84.8%, +7.6 pp on LIBERO-Plus) and OpenVLA-OFT (97.1% / 71.4%, +21.0 pp).
 - **61.6% → 88.4% Unseen-Task Growth (Fig. 5a, Table 2):** Across 4 to 20 Skill Blocks (5 seeds), RoboApprentice beats Append-only (80.0%, +8.4 pp) and Fixed library (61.8%, +26.6 pp).
-- **39.2% → 82.4% Pooled Disturbance Recovery (Tables 2 & 4):** Three-valued Check detects 94.3% missed grasps, 91.7% displacements, and 88.6% failed placements (+43.2 pp vs No Check).
+- **39.2% → 82.4% Pooled Disturbance Recovery (Tables 2 & 4):** RoboApprentice lifts pooled recovery from 39.2% (No Check) to 82.4% (+43.2 pp); Check detects 94.3% of missed grasps, 91.7% of displacements, and 88.6% of failed placements.
 - **22.4% → 7.8% Repeated Errors (Table 5):** Revise + validate cuts repeated errors -65.2% (derived vs Write only) while preserving 94.0% old-task retention (vs 85.2% unvalidated).
 - **-41.8% Model Latency & 87.6 s Execution (Fig. 6b):** 45.7 s inference vs 78.5 s Direct planning (vs 33.6 s Fixed library) and 8.2 physical action attempts per task.
 
@@ -1211,6 +1211,8 @@ ${rtRows}
 ---
 
 ## Positioning RoboApprentice Against Related Work ([anchor](${siteUrl}/#table-related-work))
+
+Synthesized from Section 2 and the evaluated benchmark baselines in Section 4.1 of the manuscript.
 
 | Research direction | Representative works cited | Mechanism described in manuscript | RoboApprentice design |
 | :--- | :--- | :--- | :--- |

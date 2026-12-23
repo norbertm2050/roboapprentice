@@ -132,7 +132,7 @@ Connecting live physical verification with persistent versioned storage creates 
 
 <h3 id="module-guide">1. Guide: Extracting Transferable Task Structure (Sec. 3.1, Eq. (1))</h3>
 
-Guide converts brief expert demonstrations D (teleoperation trajectories, human videos, or teacher agent rollouts) into an ordered sequence of semantic physical relation transitions—tracking invariant relations such as **contact, possession, support, and containment** rather than fragile pixel tracks or joint angles. Whenever a task-relevant relation changes and persists across subsequent frames, Guide emits a symbolic signature (**Eq. (1)**) that retains its source modality and frame references:
+In RoboApprentice, Guide converts brief expert demonstrations D (teleoperation trajectories, human videos, or teacher agent rollouts) into an ordered sequence of semantic physical relation transitions—tracking invariant relations such as **contact, possession, support, and containment** rather than fragile pixel tracks or joint angles. Whenever a task-relevant relation changes and persists across subsequent frames, Guide emits a symbolic signature (**Eq. (1)**) that retains its source modality and frame references:
 
 $$
 \sigma_j = \langle u_j, r_j^-, r_j^+, \operatorname{pred}(j) \rangle \tag{1}
@@ -142,7 +142,7 @@ Here u<sub>j</sub> denotes participating object roles, r<sub>j</sub><sup>−</su
 
 <h3 id="module-build">2. Build: Compiling a Typed Skill Block (Sec. 3.2, Eq. (2))</h3>
 
-Build compiles each aligned transition group into a seven-field typed **Skill Block** contract (**Eq. (2)**):
+In RoboApprentice, Build compiles each aligned transition group into a seven-field typed **Skill Block** contract (**Eq. (2)**):
 
 $$
 b_i = \langle g_i, \mathcal{S}_i, \rho_i, \gamma_i, \Pi_i, v_i, \mathcal{R}_i \rangle \tag{2}
@@ -156,11 +156,11 @@ Compilation proceeds in three stages: (1) populate a typed template enforcing th
 
 <h3 id="module-act">3. Act: Scene Grounding &amp; Heterogeneous Dispatch (Sec. 3.3)</h3>
 
-At runtime, Act queries B for blocks whose goals advance task q and whose applicability scope S<sub>i</sub> holds in live observation o<sub>t</sub>, ordering candidate blocks topologically via pred(j). For the active block b<sub>i</sub>, Act consults relevant diagnoses in M to steer away from previously failed approaches, selects a compatible executor π ∈ Π<sub>i</sub> (a **VLA policy**, a **geometric motion planner**, or a **visual servo controller**), computes scene bindings γ<sub>i</sub>(o<sub>t</sub>), and executes ρ<sub>i</sub>. Because ρ<sub>i</sub> specifies semantic subgoal steps without locking in motor tokens, diverse grasp and control backends share one high-level composition.
+At runtime in RoboApprentice, Act queries B for blocks whose goals advance task q and whose applicability scope S<sub>i</sub> holds in live observation o<sub>t</sub>, ordering candidate blocks topologically via pred(j). For the active block b<sub>i</sub>, Act consults relevant diagnoses in M to steer away from previously failed approaches, selects a compatible executor π ∈ Π<sub>i</sub> (a **VLA policy**, a **geometric motion planner**, or a **visual servo controller**), computes scene bindings γ<sub>i</sub>(o<sub>t</sub>), and executes ρ<sub>i</sub>. Because ρ<sub>i</sub> specifies semantic subgoal steps without locking in motor tokens, diverse grasp and control backends share one high-level composition.
 
 <h3 id="module-check">4. Check: Three-Valued Physical Outcome Verification (Sec. 3.4, Eq. (3))</h3>
 
-To eliminate silent open-loop failures (such as assuming an object is grasped merely because the gripper fingers closed), Check constructs physical outcome verifiers v<sub>i</sub> directly from the expected relation r<sub>j</sub><sup>+</sup> with tolerances calibrated on validation data. For object acquisition, Check requires both object displacement synchronized with the gripper and sustained retention after lifting. Evaluating required physical predicates p<sub>k</sub> with **three-valued logic** safely handles transient occlusion (**Eq. (3)**):
+To eliminate silent open-loop failures (such as assuming an object is grasped merely because the gripper fingers closed), RoboApprentice's Check constructs physical outcome verifiers v<sub>i</sub> directly from the expected relation r<sub>j</sub><sup>+</sup> with tolerances calibrated on validation data. For object acquisition, Check requires both object displacement synchronized with the gripper and sustained retention after lifting. Evaluating required physical predicates p<sub>k</sub> with **three-valued logic** safely handles transient occlusion (**Eq. (3)**):
 
 $$
 v_i = \begin{cases} \text{fail}, & \text{some } p_k \text{ is contradicted,} \\ \text{pass}, & \text{every } p_k \text{ is supported,} \\ \text{inconclusive}, & \text{otherwise.} \end{cases} \tag{3}
@@ -170,7 +170,7 @@ Alongside verdict y, Check returns the violated predicate and supporting visual 
 
 <h3 id="module-evolve">5. Evolve: Versioned Accumulation &amp; Regression-Gated Revision (Sec. 3.5, Eq. (4))</h3>
 
-Skill Library B stores admitted blocks with full version history, while Experience Memory M logs scene context, executed blocks, observed outcomes, failure diagnoses, and recovery traces. Matching current conditions against M improves decisions immediately via diagnostic readback and over longer horizons via targeted field-level contract edits (**Eq. (4)**):
+In RoboApprentice, Skill Library B stores admitted blocks with full version history, while Experience Memory M logs scene context, executed blocks, observed outcomes, failure diagnoses, and recovery traces. Matching current conditions against M improves decisions immediately via diagnostic readback and over longer horizons via targeted field-level contract edits (**Eq. (4)**):
 
 $$
 b'_i = \operatorname{Edit}(b_i, \Delta \mathcal{S}_i, \Delta \rho_i, \Delta v_i) \tag{4}
@@ -285,9 +285,13 @@ Table 3. Zero-shot transfer after three demonstrations under held-out shifts. Su
   </Figure>
 </Wide>
 
-<h3 id="failure-detection-recovery">5. Failure Detection &amp; Closed-Loop Recovery (Table 4 &amp; Fig. 4)</h3>
+<h3 id="failure-detection-recovery">5. Pooled Disturbance Recovery vs No Check (Table 2 &amp; Sec. 4.5)</h3>
 
-Under paired physical disturbances injected at fixed semantic stages, **Check detects 94.3% of missed grasps, 91.7% of object displacements, and 88.6% of failed placements from live observations (reported for RoboApprentice), raising pooled recovery from 39.2% without Check to 82.4%** while cutting recovery attempts from 2.4 to 1.3 on missed grasps, 2.8 to 1.6 on displacements, and 3.1 to 1.8 on failed placements (manuscript paired Full / No Check entries: Missed grasp Rec. 88.0/45.0, Task 86.0/41.0, Try 1.3/2.4; Displacement Rec. 82.5/41.3, Task 78.8/36.3, Try 1.6/2.8; Failed place Rec. 74.3/28.6, Task 71.4/24.3, Try 1.8/3.1). Missed grasps recover more frequently than failed placements because an empty lift preserves workspace clearance for an immediate regrasp, whereas placement offsets can leave objects near obstacles.
+Across controlled physical disturbances injected at fixed semantic stages (missed grasps, object displacements, and failed placements), **RoboApprentice lifts pooled disturbance recovery from 39.2% without Check (No Check) to 82.4% (+43.2 pp)**—as tabulated in Table 2 and analyzed in Sec. 4.5—by detecting violated physical predicates online and invoking bounded local recovery R<sub>i</sub> before downstream steps fail.
+
+<h3 id="disturbance-breakdown">5a. Disturbance-Specific Detection &amp; Recovery Breakdown (Table 4)</h3>
+
+Breaking down each disturbance category in Table 4, **RoboApprentice's Check detects 94.3% of missed grasps, 91.7% of object displacements, and 88.6% of failed placements from live observations (reported for RoboApprentice)** while cutting recovery attempts from 2.4 to 1.3 on missed grasps, 2.8 to 1.6 on displacements, and 3.1 to 1.8 on failed placements (manuscript paired Full / No Check entries: Missed grasp Rec. 88.0/45.0, Task 86.0/41.0, Try 1.3/2.4; Displacement Rec. 82.5/41.3, Task 78.8/36.3, Try 1.6/2.8; Failed place Rec. 74.3/28.6, Task 71.4/24.3, Try 1.8/3.1). Missed grasps recover more frequently than failed placements because an empty lift preserves workspace clearance for an immediate regrasp, whereas placement offsets can leave objects near obstacles.
 
 Table 4. Controlled disturbance evaluation across missed grasps, object displacements, and failed placements. Detection (%) is reported for RoboApprentice; recovery (%), task success (%), and recovery attempts (Try) compare RoboApprentice (Full) with No Check.
 
@@ -296,6 +300,10 @@ Table 4. Controlled disturbance evaluation across missed grasps, object displace
 | Missed grasp | **94.3** | **88.0** | 45.0 | **86.0** | 41.0 | **1.3** | 2.4 |
 | Displacement | **91.7** | **82.5** | 41.3 | **78.8** | 36.3 | **1.6** | 2.8 |
 | Failed place | **88.6** | **74.3** | 28.6 | **71.4** | 24.3 | **1.8** | 3.1 |
+
+<h3 id="recovery-rollout">5b. Closed-Loop Recovery Rollout Example (Fig. 4)</h3>
+
+Figure 4 illustrates a complete closed-loop recovery trajectory on `Spatial-09`, showing how RoboApprentice detects an empty lift and recovers the bowl without human intervention.
 
 <Wide>
   <Figure id="fig-4">
@@ -311,9 +319,9 @@ Table 4. Controlled disturbance evaluation across missed grasps, object displace
   </Figure>
 </Wide>
 
-<h3 id="memory-revision-efficiency">6. Experience Memory, Regression Validation &amp; Runtime Efficiency (Table 5 &amp; Fig. 6)</h3>
+<h3 id="memory-revision-efficiency">6. Experience Memory &amp; Regression Validation (Table 5)</h3>
 
-**Diagnostic readback and regression gating (Table 5):** Compared with **Write only** (**78.8%** success, **22.4%** repeated errors), reading stored diagnoses in Act raises fresh-task success to **83.2%** and cuts repeated errors to **14.2%**. Converting diagnoses into regression-validated block edits (**Revise + validate**) lifts success further to **87.6%** and reduces repeated errors to **7.8%** (-65.2% derived relative reduction vs Write only) while preserving **94.0%** old-task retention. Without regression validation (**Revise, no validation**), Evolve suffers drift on earlier tasks, dropping retention from **94.0% to 85.2%**.
+**Diagnostic readback and regression gating (Table 5):** Compared with **Write only** (**78.8%** success, **22.4%** repeated errors), reading stored diagnoses in RoboApprentice's Act raises fresh-task success to **83.2%** and cuts repeated errors to **14.2%**. Converting diagnoses into regression-validated block edits (**Revise + validate**) lifts success further to **87.6%** and reduces repeated errors to **7.8%** (-65.2% derived relative reduction vs Write only) while preserving **94.0%** old-task retention. Without regression validation (**Revise, no validation**), Evolve suffers drift on earlier tasks, dropping retention from **94.0% to 85.2%**.
 
 Table 5. Effect of Experience Memory usage modes on fresh matched tasks and old-task retention (%). Validated revision cuts repeated errors while preserving prior competence.
 
@@ -324,7 +332,9 @@ Table 5. Effect of Experience Memory usage modes on fresh matched tasks and old-
 | **Revise + validate** | **87.6** | **7.8** | **94.0** |
 | Revise, no validation | 84.4 | 11.6 | 85.2 |
 
-**Stepwise contract edits &amp; execution speed (Fig. 6):** On a fixed-size library where no new blocks can be added (**Fig. 6a**), starting from **72.4%** initial success (**17.6%** scope error, **18.4%** false pass), narrowing applicability scope cuts unsupported selections from **17.6% to 9.4%**, revising the grasp strategy following scope narrowing reaches **83.8%** success, and tightening the retention verifier slashes false passes from **18.4% to 3.8%** (final scope error **8.2%**), lifting final success to **87.8%** while holding retention at **94.0%**. In runtime cost (**Fig. 6b**), outcome checking adds modest inference latency over static Fixed library (**45.7 s vs. 33.6 s**) and Simple retrieval (**39.8 s**), yet reusing validated Skill Blocks reduces model inference latency by **41.8%** relative to Direct planning (**45.7 s vs. 78.5 s**) and achieves the **shortest measured physical execution time (87.6 s)** with **8.2 physical action attempts per task**.
+<h3 id="stepwise-revision-runtime">6a. Stepwise Contract Edits &amp; Per-Task Runtime Cost (Fig. 6)</h3>
+
+**Stepwise contract edits &amp; execution speed (Fig. 6):** On a fixed-size library where no new blocks can be added (**Fig. 6a**), starting from **72.4%** initial success (**17.6%** scope error, **18.4%** false pass), narrowing applicability scope in RoboApprentice cuts unsupported selections from **17.6% to 9.4%**, revising the grasp strategy following scope narrowing reaches **83.8%** success, and tightening the retention verifier slashes false passes from **18.4% to 3.8%** (final scope error **8.2%**), lifting final success to **87.8%** while holding retention at **94.0%**. In runtime cost (**Fig. 6b**), outcome checking adds modest inference latency over static Fixed library (**45.7 s vs. 33.6 s**) and Simple retrieval (**39.8 s**), yet reusing validated Skill Blocks reduces model inference latency by **41.8%** relative to Direct planning (**45.7 s vs. 78.5 s**) and achieves the **shortest measured physical execution time (87.6 s)** with **8.2 physical action attempts per task**.
 
 <Wide>
   <Figure id="fig-6">
@@ -353,20 +363,20 @@ Runtime latency and physical action cost summary from Figure 6(b) comparing Robo
 
 <h2 id="related-work-comparison">Positioning RoboApprentice Against Related Work</h2>
 
-Grounded in Sec. 2 of the manuscript, **RoboApprentice combines object-relation expert priors, typed Skill Blocks, three-valued physical outcome verification, heterogeneous execution backends, and regression-validated skill revision** across the four research directions below.
+Synthesizing Section 2 and the evaluated benchmark baselines in Section 4.1 of the manuscript, **RoboApprentice combines object-relation expert priors, typed Skill Blocks, three-valued physical outcome verification, heterogeneous execution backends, and regression-validated skill revision** across the four research directions below.
 
-Positioning RoboApprentice against the four research directions cited in Section 2 of the manuscript.
+Positioning RoboApprentice against the four research directions synthesized from Section 2 and the evaluated baselines in Section 4.1 of the manuscript.
 
 | Research direction | Representative works cited | Mechanism described in manuscript | RoboApprentice design |
 | :--- | :--- | :--- | :--- |
-| Language-guided tool &amp; program manipulation | Code as Policies [@liang2022cap], VoxPoser [@huang2023voxposer], ReKep [@huang2024rekep], ViperGPT [@suris2023vipergpt] | Select pretrained affordances, generate robot control code or relational/3D value maps, or compose visual Python subroutines from instructions. | Structures how task knowledge is extracted from brief expert priors into typed Skill Blocks, verified against physical outcomes, and retained across tasks. |
+| Language-guided tool &amp; program manipulation | Code as Policies [@liang2022cap], VoxPoser [@huang2023voxposer], ReKep [@huang2024rekep], ViperGPT [@suris2023vipergpt] | Select pretrained affordances, generate robot control code, construct 3D value maps (VoxPoser), formulate relational keypoint constraints (ReKep), or compose visual Python subroutines from instructions. | Structures how task knowledge is extracted from brief expert priors into typed Skill Blocks, verified against physical outcomes, and retained across tasks. |
 | Generalist visuomotor &amp; hierarchical policies | π₀ [@black2024pi0], OpenVLA [@kim2024openvla], OpenVLA-OFT [@kim2025openvlaoft], VLANeXt [@wu2026vlanext], InternVLA-A1.5 [@internrobotics2026internvla], RT-H [@belkhale2024rth] | Map observations and instructions directly to control actions, with language hierarchies (e.g., RT-H) structuring execution. | Complements policies by decoupling invariant object-relation contracts in Guide from live grounding in Act, dispatching across VLA policies, planners, or visual servoing. |
 | Failure detection &amp; execution verification | Inner Monologue [@huang2022innermonologue], SayPlan [@rana2023sayplan], Code-as-Monitor [@zhou2025codeasmonitor], Phoenix [@xia2025phoenix], InstructFlow [@chi2025instructflow], ViUniT [@panagopoulou2025viunit] | Feedback-based feasibility checking, geometric constraint monitoring, motion-based self-reflection, symbolic constraint induction, or visual unit tests. | Embeds three-valued physical outcome verifiers inside persistent Skill Blocks so each check guides both online local recovery and subsequent block revision. |
 | Skill acquisition &amp; persistent agent memory | Reflexion [@shinn2023reflexion], Voyager [@wang2024voyager], SkillMemo [@wang2026skillmemo], ASPIRE [@lu2026aspire], Skill-Compositional Experts [@zhang2026skillcomp], Pyrua-real [@wang2026pyruareal] | Organize atomic skills, compositional experts, code libraries, or reflective and episodic memory across runs. | Starts from brief expert evidence and compiles each skill into a validated executable contract supporting transfer, local diagnosis, and regression-gated revision. |
 
 ---
 
-<h2 id="frequently-asked-questions">Frequently Asked Questions</h2>
+<h2 id="frequently-asked-questions">RoboApprentice Frequently Asked Questions</h2>
 
 <FaqSection items={PAPER.faqs} />
 

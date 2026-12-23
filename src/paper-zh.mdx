@@ -133,7 +133,7 @@ import fig6Revision from "./assets/figures/fig6-revision-runtime.png";
 
 <h3 id="module-guide">1. Guide：从少量演示中提取可迁移任务结构（Sec. 3.1，Eq. (1)）</h3>
 
-Guide 将少量异构专家演示 D（遥操作轨迹、人类视频或教师策略演示）转化为有序语义关系跃迁，持续追踪**接触、持握、支撑、包含**等对相机视角与物体摆位不变的物理关系。每当任务相关关系发生变化并稳定持续，Guide 生成一条保留源模态与帧引用的符号跃迁签名（**Eq. (1)**）：
+在 RoboApprentice 中，Guide 将少量异构专家演示 D（遥操作轨迹、人类视频或教师策略演示）转化为有序语义关系跃迁，持续追踪**接触、持握、支撑、包含**等对相机视角与物体摆位不变的物理关系。每当任务相关关系发生变化并稳定持续，Guide 生成一条保留源模态与帧引用的符号跃迁签名（**Eq. (1)**）：
 
 $$
 \sigma_j = \langle u_j, r_j^-, r_j^+, \operatorname{pred}(j) \rangle \tag{1}
@@ -143,7 +143,7 @@ $$
 
 <h3 id="module-build">2. Build：三阶段编译类型化技能块（Sec. 3.2，Eq. (2)）</h3>
 
-Build 将每组对齐后的跃迁编译为七元组类型化<strong>技能块（Skill Block）</strong>契约（**Eq. (2)**）：
+在 RoboApprentice 中，Build 将每组对齐后的跃迁编译为七元组类型化<strong>技能块（Skill Block）</strong>契约（**Eq. (2)**）：
 
 $$
 b_i = \langle g_i, \mathcal{S}_i, \rho_i, \gamma_i, \Pi_i, v_i, \mathcal{R}_i \rangle \tag{2}
@@ -157,11 +157,11 @@ $$
 
 <h3 id="module-act">3. Act：实时场景绑定与异构执行器调度（Sec. 3.3）</h3>
 
-执行阶段，Act 在技能库 B 中检索能够推进任务 q 且适用条件 S<sub>i</sub> 在当前观测 o<sub>t</sub> 下成立的技能块，并按 pred(j) 拓扑排序。对当前技能块 b<sub>i</sub>，智能体先读取经验记忆 M 中的相关诊断以避开历史失败路径，选用兼容执行器 π ∈ Π<sub>i</sub>（**VLA 策略、几何运动规划器或视觉伺服控制器**），通过 γ<sub>i</sub>(o<sub>t</sub>) 计算实时场景绑定并执行 ρ<sub>i</sub>。由于 ρ<sub>i</sub> 不锁死底层电机 token，不同底层执行器可以共用同一高层技能组合。
+在 RoboApprentice 执行阶段，Act 在技能库 B 中检索能够推进任务 q 且适用条件 S<sub>i</sub> 在当前观测 o<sub>t</sub> 下成立的技能块，并按 pred(j) 拓扑排序。对当前技能块 b<sub>i</sub>，智能体先读取经验记忆 M 中的相关诊断以避开历史失败路径，选用兼容执行器 π ∈ Π<sub>i</sub>（**VLA 策略、几何运动规划器或视觉伺服控制器**），通过 γ<sub>i</sub>(o<sub>t</sub>) 计算实时场景绑定并执行 ρ<sub>i</sub>。由于 ρ<sub>i</sub> 不锁死底层电机 token，不同底层执行器可以共用同一高层技能组合。
 
 <h3 id="module-check">4. Check：三值逻辑物理结果核验（Sec. 3.4，Eq. (3)）</h3>
 
-为了杜绝“夹爪合上就误以为抓到”的静默开环错误，Check 直接依据期望物理关系 r<sub>j</sub><sup>+</sup> 构建物理核验器 v<sub>i</sub>（容差在验证集上标定；例如抓取需要同时确认物体随夹爪同步位移并在抬起后持续保持）。面对短暂遮挡与观测噪声，Check 使用**三值逻辑**评估所有必需物理谓词 p<sub>k</sub>（**Eq. (3)**）：
+为了杜绝“夹爪合上就误以为抓到”的静默开环错误，RoboApprentice 的 Check 直接依据期望物理关系 r<sub>j</sub><sup>+</sup> 构建物理核验器 v<sub>i</sub>（容差在验证集上标定；例如抓取需要同时确认物体随夹爪同步位移并在抬起后持续保持）。面对短暂遮挡与观测噪声，Check 使用**三值逻辑**评估所有必需物理谓词 p<sub>k</sub>（**Eq. (3)**）：
 
 $$
 v_i = \begin{cases} \text{fail}, & \text{some } p_k \text{ is contradicted,} \\ \text{pass}, & \text{every } p_k \text{ is supported,} \\ \text{inconclusive}, & \text{otherwise.} \end{cases} \tag{3}
@@ -171,7 +171,7 @@ $$
 
 <h3 id="module-evolve">5. Evolve：版本化累积与回归门控字段修订（Sec. 3.5，Eq. (4)）</h3>
 
-技能库 B 保存准入技能块及其完整版本历史，经验记忆 M 记录场景上下文、执行块、结果判定、失败诊断与恢复轨迹。面对反复出现的失败模式，Evolve 不盲目重写整个技能，而是针对具体契约字段做精准编辑（**Eq. (4)**）：
+在 RoboApprentice 中，技能库 B 保存准入技能块及其完整版本历史，经验记忆 M 记录场景上下文、执行块、结果判定、失败诊断与恢复轨迹。面对反复出现的失败模式，Evolve 不盲目重写整个技能，而是针对具体契约字段做精准编辑（**Eq. (4)**）：
 
 $$
 b'_i = \operatorname{Edit}(b_i, \Delta \mathcal{S}_i, \Delta \rho_i, \Delta v_i) \tag{4}
@@ -261,7 +261,7 @@ Algorithm 1 总结了 RoboApprentice 串联专家归纳、留出状态 V 准入�
 
 <h3 id="zero-shot-transfer-portability">4. 三类偏移零样本迁移与跨执行器复用（表 3 与 图 3）</h3>
 
-仅凭 3 条演示，**RoboApprentice 在新物体达 89.4%、新场景 87.6%、新组合 85.2%、三者联合偏移下仍达 80.6%**，相对固定技能库的优势随难度加深从 **+21.2 pp** 扩大至 **+30.8 pp** 且全程不改模型权重。由于 Build 将语义契约与底层控制适配器解耦，**在共享任务上同一冻结技能块与物理核验器跨几何运动规划器、VLA 策略与视觉伺服控制器均保持 80.6% 至 91.4% 成功率**且无需修改契约或核验器。同时如论文 Sec. 5 所述，长期跨执行器可移植性依赖一致的观测与控制容差；当感知骨干、相机标定或控制器升级时，只需一次简短验证即可保持核验器容差校准，无需重新教授任务结构。
+仅凭 3 条演示，**RoboApprentice 在新物体达 89.4%、新场景 87.6%、新组合 85.2%、三者联合偏移下仍达 80.6%**，相对固定技能库的优势随难度加深从 **+21.2 pp** 扩大至 **+30.8 pp** 且全程不改模型权重。由于 Build 将语义契约与底层控制适配器解耦，**在共享任务上同一冻结技能块与物理核验器跨几何运动规划器、VLA 策略与视觉伺服控制器均保持 80.6% 至 91.4% 成功率**且无需修改契约或核验器。同时如论文 Sec. 5 所述，长期跨执行器可移植性依赖一致的观测与控制容差；当感知骨干、相机标定或机器人控制器升级时，建议进行简短复验，使已有核验器与更新后的传感时序和运动精度保持一致，而无需重新教授任务结构。
 
 表 3（Table 3）. 3 条演示后在留出偏移条件下的零样本迁移成功率（%，不更新模型权重）。
 
@@ -286,9 +286,13 @@ Algorithm 1 总结了 RoboApprentice 串联专家归纳、留出状态 V 准入�
   </Figure>
 </Wide>
 
-<h3 id="failure-detection-recovery">5. 物理失败检测与闭环局部恢复（表 4 与 图 4）</h3>
+<h3 id="failure-detection-recovery">5. 受控扰动汇总恢复率对比 No Check（表 2 与 Sec. 4.5）</h3>
 
-在固定语义阶段注入配对物理扰动时，**Check 实时检出 94.3% 漏抓、91.7% 物体偏移与 88.6% 放置失败（单方法检出率），将汇总恢复率从无 Check 的 39.2% 拉升至 82.4%**，并将漏抓恢复尝试由 2.4 次降至 1.3 次、偏移由 2.8 降至 1.6 次、放置失败由 3.1 降至 1.8 次（论文原始配对值 Full / No Check：漏抓 Rec. 88.0/45.0、Task 86.0/41.0、Try 1.3/2.4；物体偏移 Rec. 82.5/41.3、Task 78.8/36.3、Try 1.6/2.8；放置失败 Rec. 74.3/28.6、Task 71.4/24.3、Try 1.8/3.1）。漏抓比放置失败更容易恢复，因为空夹爪抬起保留了立即重抓的作业空间，而放置偏移可能将物体推至障碍物附近。
+在固定语义阶段注入配对物理扰动（漏抓、物体偏移与放置失败）的评测中（表 2 与 Sec. 4.5），**RoboApprentice 将汇总扰动恢复率从无 Check（No Check）的 39.2% 拉升至 82.4%（+43.2 pp）**——通过在线检测违背的物理谓词并调用有界局部恢复 R<sub>i</sub>，避免下游步骤继续出错。
+
+<h3 id="disturbance-breakdown">5a. 分扰动类别检测与恢复明细（表 4 / Table 4）</h3>
+
+按扰动类别拆解（表 4），**RoboApprentice 的 Check 实时检出 94.3% 漏抓、91.7% 物体偏移与 88.6% 放置失败（单方法检出率）**，并将漏抓恢复尝试由 2.4 次降至 1.3 次、偏移由 2.8 降至 1.6 次、放置失败由 3.1 降至 1.8 次（论文原始配对值 Full / No Check：漏抓 Rec. 88.0/45.0、Task 86.0/41.0、Try 1.3/2.4；物体偏移 Rec. 82.5/41.3、Task 78.8/36.3、Try 1.6/2.8；放置失败 Rec. 74.3/28.6、Task 71.4/24.3、Try 1.8/3.1）。漏抓比放置失败更容易恢复，因为空夹爪抬起保留了立即重抓的作业空间，而放置偏移可能将物体推至障碍物附近。
 
 表 4（Table 4）. 受控扰动评估（漏抓、物体偏移、放置失败）。检出率 Det.（%）仅报告 RoboApprentice 的结果；恢复率 Rec.（%）、任务成功率 Task（%）及恢复尝试次数 Try 分别比较 RoboApprentice（Full）与 No Check。
 
@@ -297,6 +301,10 @@ Algorithm 1 总结了 RoboApprentice 串联专家归纳、留出状态 V 准入�
 | Missed grasp（漏抓） | **94.3** | **88.0** | 45.0 | **86.0** | 41.0 | **1.3** | 2.4 |
 | Displacement（物体偏移） | **91.7** | **82.5** | 41.3 | **78.8** | 36.3 | **1.6** | 2.8 |
 | Failed place（放置失败） | **88.6** | **74.3** | 28.6 | **71.4** | 24.3 | **1.8** | 3.1 |
+
+<h3 id="recovery-rollout">5b. 闭环失败恢复轨迹示例（图 4 / Fig. 4）</h3>
+
+图 4 展示了 RoboApprentice 在 `Spatial-09` 上检测到空夹爪抬起并自主完成重抓放置的完整闭环恢复轨迹。
 
 <Wide>
   <Figure id="fig-4">
@@ -312,9 +320,9 @@ Algorithm 1 总结了 RoboApprentice 串联专家归纳、留出状态 V 准入�
   </Figure>
 </Wide>
 
-<h3 id="memory-revision-efficiency">6. 经验记忆模式、回归门控与运行效率（表 5 与 图 6）</h3>
+<h3 id="memory-revision-efficiency">6. 经验记忆模式与回归验证（表 5 / Table 5）</h3>
 
-**诊断读回与回归验证（表 5）：** 相比 **Write only**（新任务成功率 **78.8%**、重复错误 **22.4%**），仅在 Act 中读取历史诊断就能将新任务成功率提至 **83.2%**、重复错误降至 **14.2%**；将诊断转化为经回归验证的技能块修订（**Revise + validate**），成功率进一步升至 **87.6%**、重复错误降至 **7.8%**（由报告值推算相对降幅 65.2%）且旧任务保持率维持 **94.0%**。若跳过回归验证（**Revise, no validation**），旧任务保持率会跌落至 **85.2%**。
+**诊断读回与回归验证（表 5）：** 相比 **Write only**（新任务成功率 **78.8%**、重复错误 **22.4%**），仅在 RoboApprentice 的 Act 中读取历史诊断就能将新任务成功率提至 **83.2%**、重复错误降至 **14.2%**；将诊断转化为经回归验证的技能块修订（**Revise + validate**），成功率进一步升至 **87.6%**、重复错误降至 **7.8%**（由报告值推算相对降幅 65.2%）且旧任务保持率维持 **94.0%**。若跳过回归验证（**Revise, no validation**），旧任务保持率会跌落至 **85.2%**。
 
 表 5（Table 5）. 经验记忆不同使用模式对新任务成功率、重复错误率与旧任务保持率（%）的影响。
 
@@ -325,7 +333,9 @@ Algorithm 1 总结了 RoboApprentice 串联专家归纳、留出状态 V 准入�
 | **Revise + validate（验证修订）** | **87.6** | **7.8** | **94.0** |
 | Revise, no validation（无验证修订） | 84.4 | 11.6 | 85.2 |
 
-**固定库分步修订与运行成本（图 6）：** 在不允许新增技能块的固定规模库上（**图 6a**），从初始成功率 **72.4%**（范围错误 **17.6%**、误通过 **18.4%**）出发，收紧适用范围将范围错误从 **17.6% 降至 9.4%**，在收紧范围后修订抓取策略使成功率达到 **83.8%**，收紧保持核验器将误通过率从 **18.4% 砍至 3.8%**（最终范围错误 **8.2%**），最终成功率达到 **87.8%** 且旧任务保持率维持 **94.0%**。运行耗时方面（**图 6b**），结果核验相对静态固定库（**33.6 s**）和简单检索（**39.8 s**）增加少量推理时间（**45.7 s**），但复用已验证契约使模型推理耗时较直接规划降低 **41.8%**（**45.7 s vs. 78.5 s**），实现实测**最短物理执行时间（87.6 s）**与**最少每任务物理动作尝试次数（8.2 次）**。
+<h3 id="stepwise-revision-runtime">6a. 固定库分步修订与每任务运行成本（图 6 / Fig. 6）</h3>
+
+**固定库分步修订与运行成本（图 6）：** 在不允许新增技能块的固定规模库上（**图 6a**），RoboApprentice 从初始成功率 **72.4%**（范围错误 **17.6%**、误通过 **18.4%**）出发，收紧适用范围将范围错误从 **17.6% 降至 9.4%**，在收紧范围后修订抓取策略使成功率达到 **83.8%**，收紧保持核验器将误通过率从 **18.4% 砍至 3.8%**（最终范围错误 **8.2%**），最终成功率达到 **87.8%** 且旧任务保持率维持 **94.0%**。运行耗时方面（**图 6b**），结果核验相对静态固定库（**33.6 s**）和简单检索（**39.8 s**）增加少量推理时间（**45.7 s**），但复用已验证契约使模型推理耗时较直接规划降低 **41.8%**（**45.7 s vs. 78.5 s**），实现实测**最短物理执行时间（87.6 s）**与**最少每任务物理动作尝试次数（8.2 次）**。
 
 <Wide>
   <Figure id="fig-6">
@@ -354,20 +364,20 @@ Algorithm 1 总结了 RoboApprentice 串联专家归纳、留出状态 V 准入�
 
 <h2 id="related-work-comparison">与相关工作的定位对比（Positioning Against Related Work）</h2>
 
-严格依据论文第 2 节综述，**RoboApprentice 将物体关系专家先验、类型化技能块、三值物理结果核验、异构执行后端与回归验证技能修订有机结合**，对应四类相关研究方向如下。
+综合论文第 2 节综述与第 4.1 节评估基线，**RoboApprentice 将物体关系专家先验、类型化技能块、三值物理结果核验、异构执行后端与回归验证技能修订有机结合**，对应四类相关研究方向如下。
 
-相关工作定位对比表（严格依据论文第 2 节所述机制）。
+相关工作定位对比表（综合论文第 2 节与第 4.1 节评估基线整理）。
 
 | 研究方向 | 论文引用代表工作 | 论文所述核心机制 | RoboApprentice 对应设计 |
 | :--- | :--- | :--- | :--- |
-| 语言引导工具与程序化操作 | Code as Policies [@liang2022cap]、VoxPoser [@huang2023voxposer]、ReKep [@huang2024rekep]、ViperGPT [@suris2023vipergpt] | 依据自然语言指令选择预训练可供性、生成控制代码/三维价值图或组合视觉 Python 子程序。 | 规范如何从少量专家先验提取任务结构并编译为类型化技能块，结合物理结果核验跨任务复用。 |
+| 语言引导工具与程序化操作 | Code as Policies [@liang2022cap]、VoxPoser [@huang2023voxposer]、ReKep [@huang2024rekep]、ViperGPT [@suris2023vipergpt] | 依据自然语言指令选择预训练可供性、生成控制代码、构建三维价值图（VoxPoser）、建模关系关键点约束（ReKep）或组合视觉 Python 子程序。 | 规范如何从少量专家先验提取任务结构并编译为类型化技能块，结合物理结果核验跨任务复用。 |
 | 通用视觉-语言-动作与层级策略 | π₀ [@black2024pi0]、OpenVLA [@kim2024openvla]、OpenVLA-OFT [@kim2025openvlaoft]、VLANeXt [@wu2026vlanext]、InternVLA-A1.5 [@internrobotics2026internvla]、RT-H [@belkhale2024rth] | 将观测与指令直接映射为控制动作，或通过语言层级（如 RT-H）组织执行过程。 | 与端到端策略互补：Guide 抽离不变物体关系契约，Act 在线绑定场景并兼容 VLA、规划器或视觉伺服。 |
 | 失败检测与执行核验 | Inner Monologue [@huang2022innermonologue]、SayPlan [@rana2023sayplan]、Code-as-Monitor [@zhou2025codeasmonitor]、Phoenix [@xia2025phoenix]、InstructFlow [@chi2025instructflow]、ViUniT [@panagopoulou2025viunit] | 基于反馈的可行性检查、几何约束监控、运动自反思纠偏、符号约束归纳或视觉单元测试。 | 将三值物理核验器内嵌于持久化技能块中，使每次检验同时服务于在线局部恢复与后续技能修订。 |
-| 技能获取与持久化智能体记忆 | Reflexion [@shinn2023reflexion]、Voyager [@wang2024voyager]、SkillMemo [@wang2026skillmemo]、ASPIRE [@lu2026aspire]、Skill-Compositional Experts [@zhang2026skillcomp]、Pyrua-real [@wang2026pyruareal] | 组织原子技能、组合专家、代码库或跨回合反思与情景记忆。 | 从少量专家演示出发，将每项技能编译为经留出验证与回归门控的可执行契约，支持迁移、诊断与安全修订。 |
+| 技能获取与持久化智能体记忆 | Reflexion [@shinn2023reflexion]、Voyager [@wang2024voyager]、SkillMemo [@wang2026skillmemo]、ASPIRE [@lu2026aspire]、Skill-Compositional Experts [@zhang2026skillcomp]、Pyrua-real [@wang2026pyruareal] | 组织原子技能、组合专家、代码库或跨回合反思与情景记忆。 | 从少量专家演示中编译出经留出验证准入的可执行技能契约，支持跨任务迁移与局部诊断，并对后续技能修订实施回归验证。 |
 
 ---
 
-<h2 id="frequently-asked-questions">常见问题（FAQ）</h2>
+<h2 id="frequently-asked-questions">RoboApprentice 常见问题（FAQ）</h2>
 
 <FaqSection items={PAPER_ZH.faqs} ariaLabel="RoboApprentice 常见问题" />
 

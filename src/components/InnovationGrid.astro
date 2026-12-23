@@ -13,8 +13,8 @@ const { items, ariaLabel = "RoboApprentice core technical innovations" } = Astro
   <ul class="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2">
     {
       items.map((item) => (
-        <li id={item.id} class="rounded-xl border border-zinc-200 bg-zinc-50/70 p-5">
-          <h3 class="m-0 text-lg font-semibold text-zinc-900">{item.title}</h3>
+        <li data-card-id={item.id} class="rounded-xl border border-zinc-200 bg-zinc-50/70 p-5">
+          <h3 id={item.id} class="m-0 text-lg font-semibold text-zinc-900">{item.title}</h3>
           <p class="mt-1.5 mb-0">
             <span class="inline-block rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold tracking-wide text-teal-800 ring-1 ring-teal-200">
               {item.tag}

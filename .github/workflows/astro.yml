@@ -75,14 +75,14 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-      - name: Verify live HTTPS endpoints, fonts, CSS, WebP images & redirect
+      - name: Verify live HTTPS endpoints, fonts, CSS, WebP & AVIF images & redirect
         id: live_verify
         env:
           SITE_ORIGIN: ${{ needs.build.outputs.site_origin }}
         run: |
           set -euo pipefail
           python3 - << 'PY'
-          import os, re, socket, ssl, sys, time, urllib.request, urllib.error
+          import os, re, socket, ssl, struct, sys, time, urllib.request, urllib.error
 
           origin = os.environ["SITE_ORIGIN"].rstrip("/")
           indexnow_key = os.environ["INDEXNOW_KEY"]
@@ -113,12 +113,31 @@ jobs:
 
           def fetch(url: str, follow: bool = True):
               opener = urllib.request.build_opener() if follow else urllib.request.build_opener(NoRedirect)
-              req = urllib.request.Request(url, headers={"User-Agent": "RoboApprentice-CI-Verifier/2.0"})
+              req = urllib.request.Request(url, headers={"User-Agent": "RoboApprentice-CI-Verifier/3.0"})
               try:
                   with opener.open(req, timeout=20) as resp:
                       return resp.status, resp.geturl(), dict(resp.headers), resp.read()
               except urllib.error.HTTPError as e:
                   return e.code, e.geturl(), dict(e.headers), e.read()
+
+          def valid_woff2(data: bytes) -> bool:
+              if len(data) < 48 or data[:4] != b"wOF2":
+                  return False
+              flavor, length = struct.unpack(">II", data[4:12])
+              return flavor in (0x00010000, 0x4F54544F) and length == len(data)
+
+          def valid_webp(data: bytes) -> bool:
+              return len(data) >= 16 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+
+          def valid_avif(data: bytes) -> bool:
+              return len(data) >= 32 and data[4:8] == b"ftyp" and (b"avif" in data[:32] or b"avis" in data[:32] or b"mif1" in data[:32])
+
+          def valid_css(data: bytes) -> bool:
+              try:
+                  s = data.decode("utf-8")
+              except UnicodeDecodeError:
+                  return False
+              return "{" in s and "}" in s and ":" in s and s.count("{") == s.count("}")
 
           failures = []
           for attempt in range(1, 6):
@@ -132,16 +151,24 @@ jobs:
                       print(f"[attempt {attempt}] {url} -> HTTP {code} ({ctype}, {len(body)} B)")
                       if code != 200 or len(body) == 0:
                           failures.append(f"{url}: HTTP {code}, {len(body)} B")
-                      if not final_url.startswith(origin + "/"):
-                          failures.append(f"{url}: final URL {final_url} left expected origin {origin}")
+                      if final_url != url:
+                          failures.append(f"{url}: final URL {final_url} != expected {url}")
                       if expected_mime and expected_mime not in ctype.lower():
                           if not (path == "sitemap.xml" and "xml" in ctype.lower()):
                               failures.append(f"{url}: unexpected Content-Type '{ctype}' (expected '{expected_mime}')")
                       if path == f"{indexnow_key}.txt":
                           if body.decode("utf-8", errors="replace").strip() != indexnow_key:
                               failures.append(f"{url}: IndexNow key body mismatch")
+                      if path == "og-image.png" and body[:8] != b"\x89PNG\r\n\x1a\n":
+                          failures.append(f"{url}: invalid PNG signature")
                       if path == "" and code == 200:
                           root_html = body.decode("utf-8", errors="replace")
+                          if not re.search(r'<html\b[^>]*\blang="en"', root_html) or f'rel="canonical" href="{origin}/"' not in root_html:
+                              failures.append(f"{url}: English page identity check failed")
+                      if path == "zh/" and code == 200:
+                          zh_html = body.decode("utf-8", errors="replace")
+                          if not re.search(r'<html\b[^>]*\blang="zh-CN"', zh_html) or f'rel="canonical" href="{origin}/zh/"' not in zh_html:
+                              failures.append(f"{url}: Chinese page identity check failed")
 
                   # Check /zh -> exact HTTPS /zh/ 301 redirect
                   zh_code, _, zh_hdrs, _ = fetch(f"{origin}/zh", follow=False)
@@ -150,37 +177,56 @@ jobs:
                   if zh_code != 301 or zh_loc != f"{origin}/zh/":
                       failures.append(f"{origin}/zh: expected 301 -> {origin}/zh/, got {zh_code} -> {zh_loc}")
 
-                  # Verify both WOFF2 fonts
+                  # Verify both WOFF2 fonts (exact final URL + MIME + WOFF2 header/length)
                   font_urls = sorted(set(re.findall(r'url\(\s*[\'"]?(/_astro/fonts/[^\'")]+\.woff2)[\'"]?\s*\)', root_html)))
                   print(f"[attempt {attempt}] Live WOFF2 fonts: {font_urls}")
                   if len(font_urls) < 2:
                       failures.append(f"Expected >=2 live WOFF2 font URLs, found {font_urls}")
                   for fu in font_urls:
-                      fcode, _, fhdrs, fbody = fetch(f"{origin}{fu}")
+                      exp_fu = f"{origin}{fu}"
+                      fcode, ffinal, fhdrs, fbody = fetch(exp_fu)
                       fctype = next((v for k, v in fhdrs.items() if k.lower() == "content-type"), "")
-                      print(f"[attempt {attempt}] {origin}{fu} -> HTTP {fcode} ({fctype}, {len(fbody)} B)")
-                      if fcode != 200 or "woff2" not in fctype.lower() or len(fbody) < 1000:
-                          failures.append(f"{origin}{fu}: HTTP {fcode}, {fctype}, {len(fbody)} B")
+                      print(f"[attempt {attempt}] {exp_fu} -> HTTP {fcode} ({fctype}, {len(fbody)} B)")
+                      if fcode != 200 or ffinal != exp_fu or "woff2" not in fctype.lower() or not valid_woff2(fbody):
+                          failures.append(f"{exp_fu}: HTTP {fcode}, final={ffinal}, {fctype}, valid_woff2={valid_woff2(fbody)}")
 
-                  # Verify CSS stylesheet
+                  # Verify CSS stylesheet (exact final URL + MIME + valid CSS structure)
                   css_urls = sorted(set(re.findall(r'href="(/_astro/[^"]+\.css)"', root_html)))
                   if not css_urls:
                       failures.append("No live CSS stylesheet link found in root HTML")
                   for cu in css_urls:
-                      ccode, _, chdrs, cbody = fetch(f"{origin}{cu}")
+                      exp_cu = f"{origin}{cu}"
+                      ccode, cfinal, chdrs, cbody = fetch(exp_cu)
                       cctype = next((v for k, v in chdrs.items() if k.lower() == "content-type"), "")
-                      if ccode != 200 or "css" not in cctype.lower() or len(cbody) < 1000:
-                          failures.append(f"{origin}{cu}: HTTP {ccode}, {cctype}, {len(cbody)} B")
+                      if ccode != 200 or cfinal != exp_cu or "css" not in cctype.lower() or not valid_css(cbody):
+                          failures.append(f"{exp_cu}: HTTP {ccode}, final={cfinal}, {cctype}, valid_css={valid_css(cbody)}")
 
-                  # Verify all 6 fallback WebP images
+                  # Verify all 6 fallback WebP images (exact final URL + MIME + RIFF/WEBP signature)
                   webp_urls = sorted(set(re.findall(r'src="(/_astro/[^"]+\.webp)"', root_html)))
                   if len(webp_urls) < 6:
                       failures.append(f"Expected >=6 live fallback WebP URLs, found {len(webp_urls)}")
                   for wu in webp_urls:
-                      wcode, _, whdrs, wbody = fetch(f"{origin}{wu}")
+                      exp_wu = f"{origin}{wu}"
+                      wcode, wfinal, whdrs, wbody = fetch(exp_wu)
                       wctype = next((v for k, v in whdrs.items() if k.lower() == "content-type"), "")
-                      if wcode != 200 or "webp" not in wctype.lower() or len(wbody) < 1000:
-                          failures.append(f"{origin}{wu}: HTTP {wcode}, {wctype}, {len(wbody)} B")
+                      if wcode != 200 or wfinal != exp_wu or "webp" not in wctype.lower() or not valid_webp(wbody):
+                          failures.append(f"{exp_wu}: HTTP {wcode}, final={wfinal}, {wctype}, valid_webp={valid_webp(wbody)}")
+
+                  # Verify all 6 largest responsive AVIF images (exact final URL + MIME + ISO BMFF ftyp/avif signature)
+                  avif_urls = []
+                  for ss in re.findall(r'srcset="([^"]+)"', root_html):
+                      parts = [p.strip().split()[0] for p in ss.split(",") if p.strip()]
+                      if parts and parts[-1].endswith(".avif"):
+                          avif_urls.append(parts[-1])
+                  avif_urls = sorted(set(avif_urls))
+                  if len(avif_urls) < 6:
+                      failures.append(f"Expected >=6 live AVIF URLs, found {len(avif_urls)}")
+                  for au in avif_urls:
+                      exp_au = f"{origin}{au}"
+                      acode, afinal, ahdrs, abody = fetch(exp_au)
+                      actype = next((v for k, v in ahdrs.items() if k.lower() == "content-type"), "")
+                      if acode != 200 or afinal != exp_au or "avif" not in actype.lower() or not valid_avif(abody):
+                          failures.append(f"{exp_au}: HTTP {acode}, final={afinal}, {actype}, valid_avif={valid_avif(abody)}")
               except (urllib.error.URLError, ssl.SSLError, socket.gaierror, TimeoutError) as exc:
                   failures.append(f"Network/TLS error on attempt {attempt}: {exc}")
 
@@ -197,7 +243,7 @@ jobs:
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as gh_out:
               gh_out.write("verified=true\n")
-          print("All 14 live HTTPS endpoints, exact IndexNow key, 2 WOFF2 fonts, CSS, 6 WebP images, and /zh 301 redirect verified!")
+          print("All 14 live HTTPS endpoints, exact URL/language identity, exact IndexNow key, 2 WOFF2 fonts, CSS, 6 WebP + 6 AVIF images, and /zh 301 redirect verified!")
           PY
 
       - name: Notify IndexNow (only after strict HTTPS verification passes)
